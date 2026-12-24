@@ -12,7 +12,7 @@ compiler named in `.roc-version`.
 | `rb-core` | entity stores, the game spec, the latency rules (`Late`) |
 | `rocco-math` | vectors, quaternions, poses, and `sin`, `cos`, `atan2`, `sqrt` with the same bits on every target |
 | `rb-draw` | the draw encoder, sprite batches, text runs, meshes |
-| `rb-phys` | shapes, a uniform grid, overlap and ray queries one step late, contacts |
+| `rb-phys` | one physics API for every backend: `Sim`, the wire format, admission, queries against kept views, snapshots, the state hash (no backend) |
 | `rb-sound` | speakers paired by id, gain and pan from a listener |
 | `rb-assets` | asset packs, one load task per pack, handles |
 | `rb-input` | input actions, contexts, modifiers, triggers, rebinding |
