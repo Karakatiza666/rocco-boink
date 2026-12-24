@@ -837,7 +837,7 @@ expect {
 }
 
 # Drives: Kick changes the velocity by impulse * inverse mass; Push by force * inverse mass * dt;
-# Aim of a kinematic body sets its velocity.
+# Aim of a kinematic body does nothing.
 expect {
 	c = { ..flat(4), gravity: { x: 0.0, y: 0.0, z: 0.0 }, out: { poses: All, velocities: Bool.True } }
 	(r0, a) = add(begin(c, opts), ball(2.0, 2.0, 1.0))
@@ -848,7 +848,7 @@ expect {
 	va = s.velocity(a) ?? { vx: 0.0, vy: 0.0, vz: 0.0, wx: 0.0, wy: 0.0, wz: 0.0 }
 	vk = s.velocity(k) ?? { vx: 0.0, vy: 0.0, vz: 0.0, wx: 0.0, wy: 0.0, wz: 0.0 }
 	vq = s.velocity(q) ?? { vx: 0.0, vy: 0.0, vz: 0.0, wx: 0.0, wy: 0.0, wz: 0.0 }
-	close(va.vx, 1.0, 0.001) and vk.vy == 2.0 and close(pose_of(s, k).y, 2.02, 0.0001) and close(vq.vy, 1.0, 0.001)
+	close(va.vx, 1.0, 0.001) and vk.vy == 0.0 and pose_of(s, k).y == 2.0 and close(vq.vy, 1.0, 0.001)
 }
 
 # Drives of one step add up (Push, Kick); a drive lasts one step.
@@ -860,6 +860,16 @@ expect {
 	r2 = ticks(r1, 1)
 	v = view(r2).velocity(a) ?? { vx: 0.0, vy: 0.0, vz: 0.0, wx: 0.0, wy: 0.0, wz: 0.0 }
 	close(v.vx, 2.0, 0.001)
+}
+
+# A kinematic body has the velocity of its Place for that step only, and then stays there.
+expect {
+	c = { ..flat(4), gravity: { x: 0.0, y: 0.0, z: 0.0 }, out: { poses: All, velocities: Bool.True } }
+	(r0, k) = add(begin(c, opts), { ..ball(5.0, 5.0, 0.5), kind: Kinematic })
+	r1 = tick(r0, |s| s.drive(k, Place(xy(6.0, 7.0))))
+	r2 = tick(r1, |s| s)
+	speed = |r| view(r).velocity(k) ?? { vx: -1.0, vy: -1.0, vz: 0.0, wx: 0.0, wy: 0.0, wz: 0.0 }
+	close(speed(r1).vx, 100.0, 0.001) and close(speed(r1).vy, 200.0, 0.001) and speed(r2).vx == 0.0 and speed(r2).vy == 0.0 and pose_of(view(r2), k) == pose_of(view(r1), k) and close(pose_of(view(r2), k).x, 6.0, 0.0001)
 }
 
 # Aim of a dynamic body is held to max_force.

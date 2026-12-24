@@ -200,18 +200,14 @@ fn integrate(@builtin(global_invocation_id) gid : vec3<u32>) {
 		x = ox;
 		y = oy;
 	} else if (s.kind == 2u) {
-		if ((d.flags & 4u) != 0u) {
-			vx = d.avx;
-			vy = d.avy;
-		}
+		// A drive lasts one step: with no Place the body stays. Aim is for dynamic bodies.
+		vx = 0.0;
+		vy = 0.0;
 		if (place) {
 			vx = (d.px - ox) / dt;
 			vy = (d.py - oy) / dt;
 			x = d.px;
 			y = d.py;
-		} else {
-			x = ox + vx * dt;
-			y = oy + vy * dt;
 		}
 	} else if (s.kind == 3u) {
 		if (place) {

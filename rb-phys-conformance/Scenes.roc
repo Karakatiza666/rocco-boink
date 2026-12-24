@@ -8,13 +8,13 @@ import phys.Snapshot
 ## snapshot of an earlier step), so every backend and every latency gets the same batches.
 Scenes :: [].{
 
-	## The first eight run on every backend; the next five only on the CPU world (`Inline`,
-	## `Port`). The last five show where the GPU world differs from the CPU world today.
-	Scene : [Fall, Drives, Rest, Shove, Touch, Asks, Slots, Pile, Solid, Walker, Bullet, Ground, Rewind, Weight, Coast, Steer, Teleport, Crowd]
+	## The first ten run on every backend; the next five only on the CPU world (`Inline`,
+	## `Port`). The last three show where the GPU world differs from the CPU world today.
+	Scene : [Fall, Drives, Rest, Shove, Touch, Asks, Slots, Pile, Coast, Steer, Solid, Walker, Bullet, Ground, Rewind, Weight, Teleport, Crowd]
 
 	## The 2D scenes of circles and boxes.
 	flat : List(Scenes.Scene)
-	flat = [Fall, Drives, Rest, Shove, Touch, Asks, Slots, Pile]
+	flat = [Fall, Drives, Rest, Shove, Touch, Asks, Slots, Pile, Coast, Steer]
 
 	## The scenes that need the CPU world: 3D, characters, bullets, meshes, snapshots.
 	solid : List(Scenes.Scene)
@@ -22,7 +22,7 @@ Scenes :: [].{
 
 	## The known differences of the GPU world: each one is pinned by an expect.
 	gaps : List(Scenes.Scene)
-	gaps = [Weight, Coast, Steer, Teleport, Crowd]
+	gaps = [Weight, Teleport, Crowd]
 
 	name : Scenes.Scene -> Str
 	name = |scene|
@@ -65,8 +65,8 @@ Scenes :: [].{
 			Ground => "bodies rest on a static mesh"
 			Rewind => "a snapshot restores a step and the world runs again from it"
 			Weight => "one Kick gives a circle of r 0.5 another speed on the GPU (area, not volume)"
-			Coast => "a kinematic body with no Place goes on moving on the GPU"
-			Steer => "Aim moves a kinematic body on the GPU only"
+			Coast => "a kinematic body with no Place stays where it is"
+			Steer => "Aim does nothing to a kinematic body"
 			Teleport => "Place stops a moving dynamic body on the GPU only"
 			Crowd => "the GPU gives one contact per step to the lower slot of a pair"
 		}

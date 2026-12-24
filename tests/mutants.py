@@ -496,11 +496,12 @@ MUTANTS["rb-draw"] = [
 # rb-phys-gpu: the GPU backend of rb-phys (twins of the kernels and the backend).
 MUTANTS["rb-phys-gpu"] = [
     # Kernels.roc
+    ("integrate: a kinematic body coasts", "Kernels.roc", "{ x: b.x, y: b.y, vx: 0.0, vy: 0.0, ox: b.x, oy: b.y }", "{ x: b.x + b.vx * dt, y: b.y + b.vy * dt, vx: b.vx, vy: b.vy, ox: b.x, oy: b.y }"),
+    ("integrate: Aim moves a kinematic body", "Kernels.roc", "{ x: b.x, y: b.y, vx: 0.0, vy: 0.0, ox: b.x, oy: b.y }", "if (aim) { x: b.x + dg(5) * dt, y: b.y + dg(6) * dt, vx: dg(5), vy: dg(6), ox: b.x, oy: b.y } else { x: b.x, y: b.y, vx: 0.0, vy: 0.0, ox: b.x, oy: b.y }"),
     ("integrate: no gravity", "Kernels.roc", "v1y = v0y + (p.gy + dg(2) * m) * dt + dg(4) * m", "v1y = v0y + (dg(2) * m) * dt + dg(4) * m"),
     ("integrate: a kick has no inverse mass", "Kernels.roc", "+ dg(3) * m\n", "+ dg(3)\n"),
     ("integrate: aim has no force limit", "Kernels.roc", "if amax > 0.0 and len > lim {", "if Bool.False {"),
     ("integrate: a kinematic Place keeps the position", "Kernels.roc", "{ x: px, y: py, vx: (px - b.x) / dt", "{ x: b.x, y: b.y, vx: (px - b.x) / dt"),
-    ("integrate: a kinematic aim is left out", "Kernels.roc", "(vx, vy) = if (aim) (dg(5), dg(6)) else (b.vx, b.vy)", "(vx, vy) = (b.vx, b.vy)"),
     ("integrate: drives are not cleared", "Kernels.roc", "$drive = Words.set($drive, 40 * $i + 4 * $k, 0)", "$drive = $drive"),
     ("cells round toward 0", "Kernels.roc", "if (c < t.to_f32()) t - 1 else t", "t"),
     ("cells do not wrap below 0", "Kernels.roc", "(((c % m) + m) % m).to_u32_wrap()", "(c % m).to_u32_wrap()"),

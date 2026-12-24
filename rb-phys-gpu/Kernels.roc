@@ -314,11 +314,11 @@ integrate_twin = |_, w| {
 				(ox, oy) = if (place) (px, py) else (b.x, b.y)
 				{ x: ox, y: oy, vx: 0.0, vy: 0.0, ox, oy }
 			} else if s.kind == 2 {
-				(vx, vy) = if (aim) (dg(5), dg(6)) else (b.vx, b.vy)
+				# A drive lasts one step: with no Place the body stays. Aim is for dynamic bodies.
 				if place {
 					{ x: px, y: py, vx: (px - b.x) / dt, vy: (py - b.y) / dt, ox: b.x, oy: b.y }
 				} else {
-					{ x: b.x + vx * dt, y: b.y + vy * dt, vx, vy, ox: b.x, oy: b.y }
+					{ x: b.x, y: b.y, vx: 0.0, vy: 0.0, ox: b.x, oy: b.y }
 				}
 			} else if s.kind == 3 {
 				(ox, oy, v0x, v0y) = if (place) (px, py, 0.0, 0.0) else (b.x, b.y, b.vx, b.vy)

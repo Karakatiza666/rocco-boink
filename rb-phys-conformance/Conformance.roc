@@ -30,6 +30,8 @@ expect same_in_worker(Touch)
 expect same_in_worker(Asks)
 expect same_in_worker(Slots)
 expect same_in_worker(Pile)
+expect same_in_worker(Coast)
+expect same_in_worker(Steer)
 expect same_in_worker(Solid)
 expect same_in_worker(Walker)
 expect same_in_worker(Bullet)
@@ -52,6 +54,8 @@ expect free_on_gpu(Fall)
 expect free_on_gpu(Drives)
 expect free_on_gpu(Slots)
 expect free_on_gpu(Asks)
+expect free_on_gpu(Coast)
+expect free_on_gpu(Steer)
 # Two kinematic bodies: no solver, and the events may move by one step.
 expect free_on_gpu(Touch)
 
@@ -172,6 +176,9 @@ expect {
 	before(r) == before(plain) and after(r) > after(plain) + 1.0
 }
 
+# The body stops at the last Place (x 2.1); Aim leaves it at x 2.
+expect near(last(inline(Coast), 0).x, 2.1, 0.001) and last(inline(Steer), 0).x == 2.0
+
 # `Auto` is each of its three backends: the same bits at every step.
 auto_is : Scenes.Scene, [Gpu, Worker, Main] -> Bool
 auto_is = |scene, arm| {
@@ -204,12 +211,6 @@ speed = |run, slot| {
 
 # Mass: CPU volume 4/3 pi r^3, GPU area pi r^2: for r 0.5 the GPU speed is 2/3 of the CPU's.
 expect near(speed(gpu(Weight), 0) / speed(inline(Weight), 0), 0.6667, 0.001)
-
-# CPU: the body stops at the last Place (x 2.1). GPU: it goes on.
-expect near(last(inline(Coast), 0).x, 2.1, 0.001) and last(gpu(Coast), 0).x > 2.4
-
-# CPU: Aim does nothing to a kinematic body. GPU: it moves, also after the drive ends.
-expect last(inline(Steer), 0).x == 2.0 and last(gpu(Steer), 0).x > 2.08
 
 # CPU: a placed dynamic body keeps its speed. GPU: it stops.
 expect speed(inline(Teleport), 0) > 1.0 and speed(gpu(Teleport), 0) == 0.0
