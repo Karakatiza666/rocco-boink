@@ -26,6 +26,7 @@ written hold only a placeholder.
 
 ## Checks
 
-CI runs `roc check` and `roc test` of each package on the Roc nightly in `.roc-version`, and
-`naga` on every committed `.wgsl` file. The license is in `LICENSE`. Code from rocco is listed
+CI runs `roc check` and `roc test` of each package on the Roc nightly in `.roc-version`,
+`tests/mutants.py` (each listed edit of a package must fail a test), and `naga` on every
+committed `.wgsl` file. The license is in `LICENSE`. Code from rocco is listed
 in `NOTICE`.
