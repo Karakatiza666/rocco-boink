@@ -16,13 +16,13 @@ Click the canvas first, so that it has the keyboard focus.
 
 The game runs on the roc-boink web platform with the GPU frame loop (`Frame`, `Render`,
 `Controls`). That platform is not in a release yet, so the header of `app.roc` names a
-roc-boink checkout through the link `.tmp/roc-boink` at the root of this repository.
+roc-boink checkout at `.tmp/roc-boink` of this repository.
 
 | Step | Command |
 | --- | --- |
-| Get the checkout | a roc-boink checkout of the branch `rocco-boink` |
+| Get the checkout | in this repository: `scripts/fetch-roc-boink.sh` (see the README at the root) |
+| Get its tools | in the checkout: `scripts/fetch-tools.sh` |
 | Build its web hosts and boink | in the checkout: `zig build -Droc=tools/roc/roc host boink` |
-| Make the link | in this repository: `mkdir -p .tmp && ln -sfn /path/to/roc-boink .tmp/roc-boink` |
 
 ## Run it in a browser
 

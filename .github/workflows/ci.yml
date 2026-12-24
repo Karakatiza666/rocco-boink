@@ -1,6 +1,6 @@
 # roc check and roc test of each package on the pinned Roc nightly (.roc-version), the mutants of
-# tests/mutants.py, the engine token check (tests/p5), and naga on every committed .wgsl file.
-# tests/b0/run.sh needs a built roc-boink checkout and is not run here.
+# tests/mutants.py, the engine token check (tests/p5), tests/b0 on a web host built from the
+# pinned roc-boink commit (.roc-boink-version), and naga on every committed .wgsl file.
 name: ci
 on:
   push:
@@ -34,6 +34,8 @@ jobs:
           cp "$found" tools/roc/roc
           chmod +x tools/roc/roc
           tools/roc/roc version
+      - name: Fetch roc-boink at its pin (rb-input imports core)
+        run: scripts/fetch-roc-boink.sh
       - name: roc check and roc test of each package
         run: |
           set -euo pipefail
@@ -56,6 +58,24 @@ jobs:
       # arm64 is the same command on an ubuntu-24.04-arm runner (with the aarch64 Roc and Zig).
       - name: CPU physics gives the golden words on x86_64 and wasm32
         run: ZIG="$PWD/.tmp/zig/zig" timeout 590 tests/determinism/run.sh x64 wasm32
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch roc-boink at its pin
+        run: scripts/fetch-roc-boink.sh
+      - name: Tools of the checkout (Zig, Roc, Playwright, headless Chromium)
+        run: |
+          set -euo pipefail
+          [ "$(cat .roc-version)" = "$(cat .tmp/roc-boink/.roc-version)" ] || { echo "roc-boink pins another Roc" >&2; exit 1; }
+          .tmp/roc-boink/scripts/fetch-tools.sh
+          .tmp/roc-boink/tools/playwright/node_modules/.bin/playwright install-deps chromium
+      - name: Build the web host
+        working-directory: .tmp/roc-boink
+        run: tools/zig/zig build -Droc=tools/roc/roc host --summary none
+      - name: The pass criteria of examples/rocks
+        run: ROC="$PWD/.tmp/roc-boink/tools/roc/roc" timeout 590 tests/b0/run.sh .tmp/roc-boink 2000
   naga:
     runs-on: ubuntu-latest
     timeout-minutes: 30

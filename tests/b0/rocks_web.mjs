@@ -143,6 +143,9 @@ check(drawn >= 0.9 * ticks && drawn <= 1.1 * ticks + 2, `a turn for each frame o
 // A Space press fires one ring of 32 shots: the edge reaches one fixed step only.
 await page.focus('canvas');
 await take();
+// Frames from before the press: the jump is a difference of two frames.
+const before = await turns();
+await until(async () => (await turns()) >= before + 5);
 await page.keyboard.press('Space');
 await sleep(500);
 {

@@ -8,14 +8,14 @@ of a ball, and the page shows the count of steps that differ.
 ## What it needs
 
 The roc-boink web platform with the frame loop and the services. That platform is not in a
-release yet, so the header of `app.roc` names a roc-boink checkout through the link
-`.tmp/roc-boink` at the root of this repository.
+release yet, so the header of `app.roc` names a roc-boink checkout at `.tmp/roc-boink` of this
+repository.
 
 | Step | Command |
 | --- | --- |
-| Get the checkout | a roc-boink checkout of the branch `rocco-boink` |
+| Get the checkout | in this repository: `scripts/fetch-roc-boink.sh` (see the README at the root) |
+| Get its tools | in the checkout: `scripts/fetch-tools.sh` |
 | Build its web hosts and boink | in the checkout: `zig build -Droc=tools/roc/roc host boink` |
-| Make the link | in this repository: `mkdir -p .tmp && ln -sfn /path/to/roc-boink .tmp/roc-boink` |
 
 ## Run it
 

@@ -1,3 +1,4 @@
+import core.Controls
 import Actions
 import Source
 
@@ -10,9 +11,7 @@ import Source
 ## game = Game.step(spec, play.game, { now_ns: i.now_ns, first, later })
 ## ```
 ##
-## The spec of the game has `merge: Actions.merge`. `controls` is any value with `key_down`,
-## `key_pressed`, `button_down`, `button_pressed` and `mouse_delta`: `Controls` of core is one,
-## so this package needs no platform.
+## The spec of the game has `merge: Actions.merge`.
 Mapper(a) :: { was : U64, held : U64, since : List(U64), listening : Bool, heard : Source.Source }.{
 
 	## Call it at run time (`init!` or a load task).
@@ -39,15 +38,8 @@ Mapper(a) :: { was : U64, held : U64, since : List(U64), listening : Bool, heard
 	}
 
 	## One frame. An index of 64 or above is left out.
-	eval : Mapper(a), List(Source.Context(a)), c, U64 -> { mapper : Mapper(a), first : Actions(a), later : Actions(a) }
-		where [
-			a.index : a -> U64,
-			c.key_down : c, Source.Key -> Bool,
-			c.key_pressed : c, Source.Key -> Bool,
-			c.button_down : c, Source.Button -> Bool,
-			c.button_pressed : c, Source.Button -> Bool,
-			c.mouse_delta : c -> { dx : F32, dy : F32 },
-		]
+	eval : Mapper(a), List(Source.Context(a)), Controls, U64 -> { mapper : Mapper(a), first : Actions(a), later : Actions(a) }
+		where [a.index : a -> U64]
 	eval = |m, contexts, facts, now_ns| {
 		{ was, held: was_held, since, listening: waiting, heard: last } = m
 		if waiting {
@@ -215,8 +207,7 @@ taken = |contexts, index, priority, source| {
 	$found
 }
 
-level : c, Source.Source -> Bool
-	where [c.key_down : c, Source.Key -> Bool, c.button_down : c, Source.Button -> Bool, c.mouse_delta : c -> { dx : F32, dy : F32 }]
+level : Controls, Source.Source -> Bool
 level = |facts, source|
 	match source {
 		Key(k) => facts.key_down(k)
@@ -229,8 +220,7 @@ level = |facts, source|
 	}
 
 # Motion is a value and not a press.
-edge : c, Source.Source -> Bool
-	where [c.key_pressed : c, Source.Key -> Bool, c.button_pressed : c, Source.Button -> Bool]
+edge : Controls, Source.Source -> Bool
 edge = |facts, source|
 	match source {
 		Key(k) => facts.key_pressed(k)
@@ -266,7 +256,7 @@ fires_key = |trigger, s|
 	}
 
 # The value of a source after the modifiers of the binding.
-value : c, Source.Binding(a) -> { x : F32, y : F32 } where [c.mouse_delta : c -> { dx : F32, dy : F32 }]
+value : Controls, Source.Binding(a) -> { x : F32, y : F32 }
 value = |facts, binding| {
 	var $v = match binding.source {
 		MouseDelta => {
@@ -313,8 +303,7 @@ curve = |v, e|
 	}
 
 # The first key or button that went down, else `Unbound`.
-first_press : c -> Source.Source
-	where [c.key_pressed : c, Source.Key -> Bool, c.button_pressed : c, Source.Button -> Bool]
+first_press : Controls -> Source.Source
 first_press = |facts| {
 	var $found = Unbound
 	for (_, k) in Source.keys {
@@ -349,23 +338,81 @@ Act := [Move, Look, Jump, Fire, Use, Off, Long, Quick, Combo, Far].{
 		}
 }
 
-# Facts of a frame, as core's `Controls` gives them.
-Pad := { down : List(Source.Key), pressed : List(Source.Key), held : List(Source.Button), clicked : List(Source.Button), dx : F32, dy : F32 }.{
-	key_down : Pad, Source.Key -> Bool
-	key_down = |p, k| p.down.contains(k)
+# The facts of a frame as a test writes them; `controls_of` makes core's `Controls` of them.
+Pad : { down : List(Source.Key), pressed : List(Source.Key), held : List(Source.Button), clicked : List(Source.Button), dx : F32, dy : F32 }
 
-	key_pressed : Pad, Source.Key -> Bool
-	key_pressed = |p, k| p.pressed.contains(k)
-
-	button_down : Pad, Source.Button -> Bool
-	button_down = |p, b| p.held.contains(b)
-
-	button_pressed : Pad, Source.Button -> Bool
-	button_pressed = |p, b| p.clicked.contains(b)
-
-	mouse_delta : Pad -> { dx : F32, dy : F32 }
-	mouse_delta = |p| { dx: p.dx, dy: p.dy }
+# The bytes that a host writes (`Controls.decode`): a key's bit is its place in `Source.keys`.
+controls_of : Pad -> Controls
+controls_of = |p| {
+	motion = le(F32.to_bits(p.dx).to_u64(), 4).concat(le(F32.to_bits(p.dy).to_u64(), 4))
+	bytes = key_bits(p.down)
+		.concat(key_bits(p.pressed))
+		.concat(List.repeat(0.U8, 8))
+		.concat(motion)
+		.concat(le(button_bits(p.held), 4))
+		.concat(le(button_bits(p.clicked), 4))
+		.concat(le(0, 4))
+	Controls.decode(bytes, 0)
 }
+
+key_bits : List(Source.Key) -> List(U8)
+key_bits = |held| {
+	var $words = [0.U64, 0, 0, 0]
+	var $i = 0.U64
+	for (_, k) in Source.keys {
+		if held.contains(k) {
+			w = $words.get($i // 64) ?? 0
+			$words = $words.set($i // 64, w.bitwise_or(bit($i % 64))) ?? []
+		}
+		$i = $i + 1
+	}
+	var $bytes = []
+	for w in $words {
+		$bytes = $bytes.concat(le(w, 8))
+	}
+	$bytes
+}
+
+button_bits : List(Source.Button) -> U64
+button_bits = |held| {
+	var $bits = 0.U64
+	var $i = 0.U64
+	for (_, b) in Source.buttons {
+		if held.contains(b) {
+			$bits = $bits.bitwise_or(bit($i))
+		}
+		$i = $i + 1
+	}
+	$bits
+}
+
+le : U64, U64 -> List(U8)
+le = |v, len| {
+	var $out = []
+	var $i = 0.U64
+	while $i < len {
+		$out = $out.append(v.shr_zf_wrap(($i * 8).to_u8_wrap()).to_u8_wrap())
+		$i = $i + 1
+	}
+	$out
+}
+
+# Each key and button of the lists is read back as itself, alone.
+expect Source.keys.fold(
+	True,
+	|all, (_, k)| {
+		c = controls_of(press(k))
+		all and Source.keys.keep_if(|(_, other)| c.key_pressed(other)) == Source.keys.keep_if(|(_, other)| other == k)
+	},
+)
+
+expect Source.buttons.fold(
+	True,
+	|all, (_, b)| {
+		c = controls_of({ ..idle, held: [b] })
+		all and Source.buttons.keep_if(|(_, other)| c.button_down(other)) == Source.buttons.keep_if(|(_, other)| other == b)
+	},
+)
 
 idle : Pad
 idle = { down: [], pressed: [], held: [], clicked: [], dx: 0, dy: 0 }
@@ -413,7 +460,7 @@ run_from : List(Source.Context(Act)), List(Pad), Frame, U64 -> Frame
 run_from = |contexts, pads, f, now|
 	match pads {
 		[] => f
-		[p, .. as rest] => run_from(contexts, rest, Mapper.eval(f.mapper, contexts, p, now), now + 1000)
+		[p, .. as rest] => run_from(contexts, rest, Mapper.eval(f.mapper, contexts, controls_of(p), now), now + 1000)
 	}
 
 one : List(Pad) -> Frame
@@ -533,7 +580,7 @@ expect {
 # A frame with no step: the merge of the two frames keeps the press and the motion.
 expect {
 	k = one([{ ..tap(Space), dx: 1 }])
-	n = Mapper.eval(k.mapper, [gameplay], { ..idle, dx: 2 }, 2000)
+	n = Mapper.eval(k.mapper, [gameplay], controls_of({ ..idle, dx: 2 }), 2000)
 	m = Actions.merge(k.first, n.first)
 	m.pressed(Jump) and m.released(Jump) and m.down(Jump) and m.axis2(Look) == { x: 6, y: 0 }
 }
@@ -564,7 +611,7 @@ expect run([gameplay, menu], [press(KeyF)]).first.pressed(Fire)
 # A held key is taken by a context that comes on: the action goes up once.
 expect {
 	a = run([gameplay], [press(Space)])
-	b = Mapper.eval(a.mapper, [gameplay, menu], hold(Space), 2000)
+	b = Mapper.eval(a.mapper, [gameplay, menu], controls_of(hold(Space)), 2000)
 	!b.first.down(Jump) and b.first.released(Jump) and b.first.pressed(Off)
 }
 
@@ -606,16 +653,16 @@ expect modify({ x: 2, y: 3 }, Negate) == { x: -2, y: -3 } and modify({ x: 2, y: 
 # Modifiers run in list order.
 expect {
 	b = { action: Move, source: Key(KeyA), mods: [Scale(3), Swizzle, Negate], trigger: Down }
-	value(idle, b) == { x: 0, y: -3 }
+	value(controls_of(idle), b) == { x: 0, y: -3 }
 }
 
 # Listening: no actions, the first press is heard, then actions again.
 expect {
 	m = Mapper.listen(Mapper.new({}))
-	a = Mapper.eval(m, [gameplay], idle, 1000)
-	b = Mapper.eval(a.mapper, [gameplay], press(Space), 2000)
-	c = Mapper.eval(b.mapper, [gameplay], press(KeyF), 3000)
+	a = Mapper.eval(m, [gameplay], controls_of(idle), 1000)
+	b = Mapper.eval(a.mapper, [gameplay], controls_of(press(Space)), 2000)
+	c = Mapper.eval(b.mapper, [gameplay], controls_of(press(KeyF)), 3000)
 	m.listening() and a.mapper.listening() and a.mapper.heard() == Unbound and !b.mapper.listening() and b.mapper.heard() == Key(Space) and !b.first.down(Jump) and c.first.pressed(Fire)
 }
 
-expect Mapper.eval(Mapper.listen(Mapper.new({})), [gameplay], { ..idle, clicked: [Middle] }, 1).mapper.heard() == Button(Middle)
+expect Mapper.eval(Mapper.listen(Mapper.new({})), [gameplay], controls_of({ ..idle, clicked: [Middle] }), 1).mapper.heard() == Button(Middle)

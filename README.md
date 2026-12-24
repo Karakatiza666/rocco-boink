@@ -5,6 +5,21 @@ stores, systems, sprite and text drawing, physics queries, sound, asset packs, i
 the GPU compute path. The packages are pure Roc. They need roc-boink as the host and the Roc
 compiler named in `.roc-version`.
 
+## The roc-boink checkout
+
+`rb-input` imports the package `core` of roc-boink, and the examples run on its web platform.
+Both name the checkout at `.tmp/roc-boink` of this repository. `.roc-boink-version` pins the
+commit.
+
+```sh
+scripts/fetch-roc-boink.sh                                  # clone the pinned commit there
+ROC_BOINK_DIR=/path/to/roc-boink scripts/fetch-roc-boink.sh # or link a checkout you have
+```
+
+The script does nothing when the checkout is at the pin already, and moves it after a new pin.
+It does not change a linked checkout; it prints a note when that one is at another commit. An app
+that uses `rb-input` must name the same `core` (`.tmp/roc-boink/packages/core/main.roc`).
+
 ## Packages
 
 | Package | Contents |
@@ -37,9 +52,10 @@ it). `examples/sparks` shows `rb-particles`; `examples/pile` is a game with phys
 CI runs `roc check` and `roc test` of each package on the Roc nightly in `.roc-version`,
 `python3 -I tests/mutants.py` (each listed edit of a package must fail a test),
 `python3 -I tests/p5/run.py` (a user package cannot call the engine methods of `Pen`), and
-`naga` on every committed `.wgsl` file. `tests/b0/run.sh` (the pass criteria of
-`examples/rocks`) needs a roc-boink checkout with its web hosts built, so it runs only where one
-is at hand.
+`naga` on every committed `.wgsl` file. A second job builds the web host of the pinned roc-boink
+checkout and runs `tests/b0/run.sh .tmp/roc-boink 2000` (the pass criteria of `examples/rocks`).
+Run `scripts/fetch-roc-boink.sh` before the checks on your machine. For `tests/b0/run.sh`, run
+`scripts/fetch-tools.sh` and `zig build -Droc=tools/roc/roc host` in the checkout first.
 
 `tests/determinism/run.sh [x64] [arm64] [wasm32]` checks that the CPU world gives the same bits on
 x86_64, aarch64 and wasm32: it builds one scene program for each target and compares the state hash

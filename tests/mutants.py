@@ -833,6 +833,11 @@ def run(root, roc, package, mutant):
         work = os.path.join(tmp, "repo")
         # A package may import a sibling by a relative path, so copy the whole repo.
         shutil.copytree(root, work, ignore=shutil.ignore_patterns(".git", ".tmp", "tools"))
+        # rb-input imports core from the roc-boink checkout (scripts/fetch-roc-boink.sh).
+        boink = os.path.join(root, ".tmp", "roc-boink")
+        if os.path.isdir(boink):
+            os.mkdir(os.path.join(work, ".tmp"))
+            os.symlink(os.path.realpath(boink), os.path.join(work, ".tmp", "roc-boink"))
         path = os.path.join(work, package, file)
         with open(path) as f:
             text = f.read()

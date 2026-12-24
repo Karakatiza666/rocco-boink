@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The B0 pass criteria of examples/rocks (tests/b0/rocks_web.mjs) on a roc-boink checkout whose
 # web hosts are built (`zig build host` there), with its tools/ (node, Playwright, Chromium).
-# Usage: tests/b0/run.sh [checkout] [frames]. The checkout defaults to .tmp/roc-boink (a link that
-# examples/rocks/app.roc names in its header); a given one is linked there. Frames: 10000.
+# Usage: tests/b0/run.sh [checkout] [frames]. The checkout defaults to .tmp/roc-boink (the path that
+# examples/rocks/app.roc names, filled by scripts/fetch-roc-boink.sh); another one is linked there.
+# Frames: 10000.
 # Builds the game with --opt=speed (the pass run) and --opt=dev (counts logged only).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -10,7 +11,8 @@ cd "$root"
 boink=${1:-.tmp/roc-boink}
 frames=${2:-10000}
 mkdir -p .tmp/b0 .tmp/cache
-if [ "$boink" != .tmp/roc-boink ]; then
+if [ "$(cd "$boink" && pwd -P)" != "$(cd .tmp/roc-boink 2>/dev/null && pwd -P)" ]; then
+	[ -L .tmp/roc-boink ] || [ ! -e .tmp/roc-boink ] || { echo "b0: remove the directory .tmp/roc-boink first" >&2; exit 2; }
 	ln -sfn "$(cd "$boink" && pwd)" .tmp/roc-boink
 fi
 boink=$(cd .tmp/roc-boink && pwd -P)
@@ -23,5 +25,6 @@ for opt in speed dev; do
 done
 export PW="$boink/tools/playwright/node_modules/playwright/index.mjs" PLAYWRIGHT_BROWSERS_PATH="$boink/tools/ms-playwright"
 node=$boink/tools/node/bin/node
+[ -x "$node" ] || node=node
 "$node" tests/b0/rocks_web.mjs "$boink" .tmp/b0/rocks-speed.wasm "$frames"
 [ -n "${B0_NO_DEV:-}" ] || "$node" tests/b0/rocks_web.mjs "$boink" .tmp/b0/rocks-dev.wasm 600 dev
