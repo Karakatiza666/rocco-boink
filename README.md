@@ -13,6 +13,7 @@ compiler named in `.roc-version`.
 | `rocco-math` | vectors, quaternions, poses, and `sin`, `cos`, `atan2`, `sqrt` with the same bits on every target |
 | `rb-draw` | the draw encoder, sprite batches, text runs, meshes |
 | `rb-phys` | one physics API for every backend: `Sim`, the wire format, admission, queries against kept views, snapshots, the state hash (no backend) |
+| `rb-phys-cpu` | the CPU backend of `rb-phys`: a 3D world of spheres, boxes, capsules and static meshes, with characters, bullets, history, corrections and the `Inline` backend |
 | `rb-sound` | speakers paired by id, gain and pan from a listener |
 | `rb-assets` | asset packs, one load task per pack, handles |
 | `rb-input` | input actions, contexts, modifiers, triggers, rebinding |
