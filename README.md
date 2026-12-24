@@ -23,6 +23,7 @@ compiler named in `.roc-version`.
 | `rb-gpu-prims` | GPU primitives for graphs of `rb-gpu`, each with a WGSL kernel and a Roc twin: reduce, exclusive sum, compaction of event records into an event stream, uniform grid build, bitonic sort, stable radix sort |
 | `rb-phys-gpu` | the GPU backend of `rb-phys`: a 2D world of circles and boxes on a uniform grid, with a Jacobi contact solve, one contact event per body and step, ray and overlap asks, and results at fixed offsets; each WGSL kernel has a Roc twin, so the same world runs on the CPU executor |
 | `rb-phys-auto` | the backend chosen at run time: `Auto` runs the GPU world where a device loaded and the world fits its caps, else the Worker port where its posts reach the frame, else the inline CPU world; `Choose` is the pure rule of that choice |
+| `rb-phys-conformance` | the suite that a backend of `rb-phys` passes to be a drop-in: scripted scenes (the same bits for `Inline`, `Port` and `Auto`; `GpuBack` within named tolerances, with its known differences pinned), latency through a fake host and admission; tests only |
 | `rb-particles` | cosmetic particle populations on `rb-gpu`: a ring of slots, gravity, drag, walls, mirrors of gameplay bodies, contacts through the grid of `rb-gpu-prims`, a draw from the stream, and the same graph on the CPU executor |
 | `rb-author` | optional roc-boink plugin for levels and scripts (build time only) |
 | `rb-lint` | optional build-time checks of systems |
