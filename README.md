@@ -17,7 +17,7 @@ compiler named in `.roc-version`.
 | `rb-assets` | asset packs, one load task per pack, handles |
 | `rb-input` | input actions, contexts, modifiers, triggers, rebinding |
 | `rb-game` | the glue to the roc-boink frame loop |
-| `rb-gpu` | GPU streams and compute roles for physics and cosmetic effects |
+| `rb-gpu` | GPU stores of streams, compute graphs walked into a command list, their checks, answers through `Late`, and a CPU executor of every graph |
 | `rb-author` | optional roc-boink plugin for levels and scripts (build time only) |
 | `rb-lint` | optional build-time checks of systems |
 
