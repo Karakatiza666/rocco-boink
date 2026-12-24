@@ -249,6 +249,50 @@ MUTANTS["rb-phys"] = [
 ]
 
 
+# rb-gpu-prims: reduce, scan and compaction.
+MUTANTS.setdefault("rb-gpu-prims", []).extend([
+    # Reduce.roc
+    ("reduce: sum is max", "Reduce.roc", "apply: |a, b| a.plus_wrap(b) }", "apply: |a, b| if (a > b) a else b }"),
+    ("reduce: min is max", "Reduce.roc", "apply: |a, b| if (a < b) a else b }", "apply: |a, b| if (a > b) a else b }"),
+    ("reduce: the identity of min is 0", "Reduce.roc", "identity: 0xFFFF_FFFF, apply", "identity: 0, apply"),
+    ("reduce: max is min", "Reduce.roc", "apply: |a, b| if (a > b) a else b }", "apply: |a, b| if (a < b) a else b }"),
+    ("reduce: the fold drops the last word", "Reduce.roc", "words.fold(op.identity,", "words.drop_last(1).fold(op.identity,"),
+    ("reduce: the identity is not spliced", "Reduce.roc", "\"const IDENTITY : u32 = ${op.identity.to_str()}u;\"", "\"const IDENTITY : u32 = 0u;\""),
+    ("reduce: the op is not spliced", "Reduce.roc", "//@op\", op.wgsl)", "//@op\", \"fn op(a : u32, b : u32) -> u32 { return a + b; }\")"),
+    ("reduce: a block reads 63 words", "Reduce.roc", "while $i < n and $i < b * 64 + 64 {", "while $i < n and $i < b * 64 + 63 {"),
+    ("reduce: a block starts one late", "Reduce.roc", "var $i = b * 64\n", "var $i = b * 64 + 1\n"),
+    ("reduce: a level rounds down", "Reduce.roc", "(if ($n % 64 == 0) 0 else 1)", "0"),
+    ("reduce: the chain stops early", "Reduce.roc", "$on = $n > 1", "$on = $n > 2"),
+    ("reduce: the last level writes scratch", "Reduce.roc", "to = if ($i + 1 == lens.len()) p.out else", "to = if (Bool.False) p.out else"),
+    ("reduce: a level reads the input", "Reduce.roc", "$from = to\n", "$from = p.input\n"),
+    # Scan.roc
+    ("scan: the reference is inclusive", "Scan.roc", "$out = $out.append($total)\n\t\t\t$total = $total.plus_wrap(w)", "$total = $total.plus_wrap(w)\n\t\t\t$out = $out.append($total)"),
+    ("scan: the block sum is max", "Scan.roc", "Reduce.kernel(Reduce.sum),", "Reduce.kernel(Reduce.max),"),
+    ("scan: a level rounds down", "Scan.roc", "(if ($n % 64 == 0) 0 else 1)", "0"),
+    ("scan: 65 words are one block", "Scan.roc", "while $n > 64 {", "while $n > 65 {"),
+    ("scan: top writes inclusive sums", "Scan.roc", "v = Words.get(from, 4 * $i)\n\t\t$out = Words.set($out, 4 * $i, $acc)\n\t\t$acc = $acc.plus_wrap(v)", "v = Words.get(from, 4 * $i)\n\t\t$acc = $acc.plus_wrap(v)\n\t\t$out = Words.set($out, 4 * $i, $acc)"),
+    ("scan: in place is inclusive", "Scan.roc", "v = Words.get($out, 4 * $i)\n\t\t$out = Words.set($out, 4 * $i, $acc)\n\t\t$acc = $acc.plus_wrap(v)", "v = Words.get($out, 4 * $i)\n\t\t$acc = $acc.plus_wrap(v)\n\t\t$out = Words.set($out, 4 * $i, $acc)"),
+    ("scan: a block ignores its base", "Scan.roc", "sum_into(words, o, b * 64, smaller(b * 64 + 64, n), Words.get(base, 4 * b))", "sum_into(words, o, b * 64, smaller(b * 64 + 64, n), 0)"),
+    ("scan: a level in place ignores its base", "Scan.roc", "sum_inplace(o, b * 64, smaller(b * 64 + 64, n), Words.get(base, 4 * b))", "sum_inplace(o, b * 64, smaller(b * 64 + 64, n), 0)"),
+    ("scan: a block is 63 words", "Scan.roc", "sum_into(words, o, b * 64, smaller(b * 64 + 64, n),", "sum_into(words, o, b * 64, smaller(b * 64 + 63, n),"),
+    ("scan: no up pass", "Scan.roc", "while $i < k {", "while $i + 1 < k {"),
+    ("scan: the top is not scanned", "Scan.roc", "$passes = $passes.append(pass(p.at + 2, [whole(k)], 1))", "$passes = $passes"),
+    ("scan: the middle levels are not added", "Scan.roc", "while $j > 0 {", "while $j > 1 {"),
+    ("scan: a short input reads scratch", "Scan.roc", "[whole(0), output], 1))", "[whole(1), output], 1))"),
+    # Compact.roc
+    ("compact: kind 1 only", "Compact.roc", "if Words.get(records, $at) != 0 {", "if Words.get(records, $at) == 1 {"),
+    ("compact: the count stops at cap", "Compact.roc", "}\n\t\t\t\t$count = $count + 1\n", "\t$count = $count + 1\n\t\t\t\t}\n"),
+    ("compact: one record past cap", "Compact.roc", "if $count < cap {", "if $count <= cap {"),
+    ("compact: the words are not spliced", "Compact.roc", "\"const WORDS : u32 = ${words.to_str()}u;\"", "\"const WORDS : u32 = 1u;\""),
+    ("compact: flag reads the next word", "Compact.roc", "if (Words.get(records, 4 * words.to_u64() * i) != 0) 1 else 0", "if (Words.get(records, 4 * words.to_u64() * i + 4) != 0) 1 else 0"),
+    ("compact: the flag is inverted", "Compact.roc", "!= 0) 1 else 0)", "!= 0) 0 else 1)"),
+    ("compact: the count drops the last flag", "Compact.roc", "at.to_u32_wrap() + flag)", "at.to_u32_wrap())"),
+    ("compact: the count of the first slot", "Compact.roc", "if (i + 1 == n)", "if (i == 0)"),
+    ("compact: only the first word is copied", "Compact.roc", "while $b < size {", "while $b < 4 {"),
+    ("compact: the last slot is not scattered", "Compact.roc", "items: Count(p.len),\n\t\t\trepeat: 1,\n\t\t}\n\t\t[flag]", "items: Count(p.len - 1),\n\t\t\trepeat: 1,\n\t\t}\n\t\t[flag]"),
+    ("compact: the scan reads the records", "Compact.roc", "input: p.flags,", "input: p.records,"),
+])
+
 def run(root, roc, package, mutant):
     name, file, old, new = mutant
     label = f"{package}: {name}"

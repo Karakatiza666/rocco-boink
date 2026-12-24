@@ -18,6 +18,7 @@ compiler named in `.roc-version`.
 | `rb-input` | input actions, contexts, modifiers, triggers, rebinding |
 | `rb-game` | the glue to the roc-boink frame loop |
 | `rb-gpu` | GPU stores of streams, compute graphs walked into a command list, their checks, answers through `Late`, and a CPU executor of every graph |
+| `rb-gpu-prims` | GPU primitives for graphs of `rb-gpu`, each with a WGSL kernel and a Roc twin: reduce, exclusive sum, and compaction of event records into an event stream |
 | `rb-author` | optional roc-boink plugin for levels and scripts (build time only) |
 | `rb-lint` | optional build-time checks of systems |
 
