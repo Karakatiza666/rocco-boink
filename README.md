@@ -21,6 +21,7 @@ compiler named in `.roc-version`.
 | `rb-game` | the glue to the roc-boink frame loop |
 | `rb-gpu` | GPU stores of streams, compute graphs walked into a command list, their checks, answers through `Late`, and a CPU executor of every graph |
 | `rb-gpu-prims` | GPU primitives for graphs of `rb-gpu`, each with a WGSL kernel and a Roc twin: reduce, exclusive sum, compaction of event records into an event stream, uniform grid build, bitonic sort, stable radix sort |
+| `rb-phys-gpu` | the GPU backend of `rb-phys`: a 2D world of circles and boxes on a uniform grid, with a Jacobi contact solve, one contact event per body and step, ray and overlap asks, and results at fixed offsets; each WGSL kernel has a Roc twin, so the same world runs on the CPU executor |
 | `rb-author` | optional roc-boink plugin for levels and scripts (build time only) |
 | `rb-lint` | optional build-time checks of systems |
 
