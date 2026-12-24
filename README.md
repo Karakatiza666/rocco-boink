@@ -1,0 +1,31 @@
+# rocco-boink
+
+Game packages for roc-boink (https://github.com/Karakatiza666/roc-boink). They give a game entity
+stores, systems, sprite and text drawing, physics queries, sound, asset packs, input actions and
+the GPU compute path. The packages are pure Roc. They need roc-boink as the host and the Roc
+compiler named in `.roc-version`.
+
+## Packages
+
+| Package | Contents |
+| --- | --- |
+| `rb-core` | entity stores, the game spec, the latency rules (`Late`) |
+| `rocco-math` | vectors, quaternions, cameras and fixed-order math, from rocco |
+| `rb-draw` | the draw encoder, sprite batches, text runs, meshes |
+| `rb-phys` | shapes, a uniform grid, overlap and ray queries one step late, contacts |
+| `rb-sound` | speakers paired by id, gain and pan from a listener |
+| `rb-assets` | asset packs, one load task per pack, handles |
+| `rb-input` | input actions, contexts, modifiers, triggers, rebinding |
+| `rb-game` | the glue to the roc-boink frame loop |
+| `rb-gpu` | GPU streams and compute roles for physics and cosmetic effects |
+| `rb-author` | optional roc-boink plugin for levels and scripts (build time only) |
+| `rb-lint` | optional build-time checks of systems |
+
+Each folder holds one package. Its `main.roc` is the entry point. Packages that are not yet
+written hold only a placeholder.
+
+## Checks
+
+CI runs `roc check` and `roc test` of each package on the Roc nightly in `.roc-version`, and
+`naga` on every committed `.wgsl` file. The license is in `LICENSE`. Code from rocco is listed
+in `NOTICE`.

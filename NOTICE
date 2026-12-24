@@ -1,0 +1,13 @@
+rocco-boink
+Copyright (c) 2026 Karakatiza666 and subsequent rocco-boink authors.
+Licensed under the Universal Permissive License, Version 1.0 (see LICENSE).
+
+Code from rocco is under the same license:
+
+  Copyright (c) 2026 Braeden Foster
+  Universal Permissive License, Version 1.0
+
+Files that copy or port rocco code keep that copyright line and a reference to LICENSE:
+
+  rocco-math   linalg and camera from rocco (packages/linalg, packages/camera)
+  rb-phys      port of rocco packages/collide

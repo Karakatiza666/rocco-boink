@@ -1,0 +1,69 @@
+# roc check and roc test of each package on the pinned Roc nightly (.roc-version), and naga
+# on every committed .wgsl file.
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  NAGA_VERSION: 30.0.2
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch Roc
+        run: |
+          set -euo pipefail
+          pin=$(cat .roc-version)
+          nightly=${pin#nightly-}
+          test -n "$nightly"
+          for f in */main.roc; do
+            grep -qF "roc: \"$pin\"" "$f" || { echo "$f does not pin $pin" >&2; exit 1; }
+          done
+          mkdir -p .tmp/roc tools/roc
+          curl -sSfL -o .tmp/roc.tar.gz "https://github.com/roc-lang/nightlies/releases/download/nightly-$nightly/roc_nightly-linux_x86_64-$nightly.tar.gz"
+          tar -xzf .tmp/roc.tar.gz -C .tmp/roc
+          found=$(find .tmp/roc -type f -name roc | head -1)
+          cp "$found" tools/roc/roc
+          chmod +x tools/roc/roc
+          tools/roc/roc version
+      - name: roc check and roc test of each package
+        run: |
+          set -euo pipefail
+          for f in */main.roc; do
+            echo "== $f"
+            tools/roc/roc check "$f"
+            tools/roc/roc test "$f"
+          done
+  naga:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache naga
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/naga
+          key: naga-${{ env.NAGA_VERSION }}-${{ runner.os }}
+      - name: Install naga
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: cargo install naga-cli --version "$NAGA_VERSION" --locked
+      - name: naga on every committed .wgsl
+        run: |
+          set -euo pipefail
+          naga --version | grep -qF "$NAGA_VERSION"
+          files=$(git ls-files '*.wgsl')
+          if [ -z "$files" ]; then
+            echo "no .wgsl"
+            exit 0
+          fi
+          out=$(mktemp -d)
+          while IFS= read -r f; do
+            echo "== $f"
+            naga "$f" "$out/$(echo "$f" | tr / _).spv"
+          done <<< "$files"
