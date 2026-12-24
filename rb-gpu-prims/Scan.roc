@@ -49,13 +49,22 @@ Scan :: [].{
 	## stride-4 stream per level (`levels(len)`). A missing one is refused by `Rg.check`.
 	passes : { at : U32, input : U32, len : U32, scratch : List(U32), out : U32 } -> List(Rg.Pass)
 	passes = |p| {
+		whole = |stream, count| Range({ stream, first: 0, count })
+		scratch = Scan.levels(p.len).map_with_index(|count, i| whole(p.scratch.get(i) ?? missing, count))
+		Scan.passes_on({ at: p.at, input: whole(p.input, p.len), len: p.len, scratch, out: whole(p.out, p.len) })
+	}
+
+	## `passes` on any roles, so that the words may sit in records of more than 4 bytes (`len` may
+	## then be above the capacity). `input` and `out` must each hold `len` words, `scratch` role i
+	## `levels(len)` word i.
+	passes_on : { at : U32, input : Rg.Role, len : U32, scratch : List(Rg.Role), out : Rg.Role } -> List(Rg.Pass)
+	passes_on = |p| {
 		lens = Scan.levels(p.len)
 		k = lens.len()
-		# Stream and length of level i: 0 is the input, i is scratch i - 1.
-		stream = |i| if (i == 0) p.input else p.scratch.get(i - 1) ?? missing
+		# Window and length of level i: 0 is the input, i is scratch i - 1.
+		whole = |i| if (i == 0) p.input else p.scratch.get(i - 1) ?? Fixed(missing)
 		length = |i| if (i == 0) p.len else lens.get(i - 1) ?? 1
-		whole = |i| Range({ stream: stream(i), first: 0, count: length(i) })
-		output = Range({ stream: p.out, first: 0, count: p.len })
+		output = p.out
 		var $passes = []
 		var $i = 0.U64
 		while $i < k {

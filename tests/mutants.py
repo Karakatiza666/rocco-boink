@@ -248,6 +248,40 @@ MUTANTS["rb-phys"] = [
     ("hash of a step without one", "Sim.roc", "every != 0 and n % every == 0", "Bool.True"),
 ]
 
+MUTANTS["rb-gpu-prims"] = [
+    ('the cursor is not the start', 'Grid.roc', '$counts = put($counts, $c, word(starts, $c))', '$counts = put($counts, $c, 0)'),
+    ('the radix scatter reads the counts', 'Sort.roc', 'g.offsets, Next(g.stream)]', 'g.table, Next(g.stream)]'),
+    ('scan levels read the wrong scratch', 'Scan.roc', 'p.scratch.get(i - 1) ?? Fixed(missing)', 'p.scratch.get(0) ?? Fixed(missing)'),
+    ("stride rounds down", "Grid.roc", "((words.to_u64() + capacity.to_u64() - 1) // capacity.to_u64())", "(words.to_u64() // capacity.to_u64())"),
+    ("stride of no words is 0", "Grid.roc", "4 * (if (per == 0) 1 else per)", "4 * per"),
+    ("the counts are not cleared", "Grid.roc", "$counts = put($counts, $c, 0)", "$counts = $counts"),
+    ("a key past the last cell is counted", "Grid.roc", "if key < cells {\n\t\t\t$counts", "if key <= cells {\n\t\t\t$counts"),
+    ("the cursor does not move", "Grid.roc", "$cursor = put($cursor, key.to_u64(), at + 1)", "$cursor = $cursor"),
+    ("a key past the last cell is placed", "Grid.roc", "if key < cells {\n\t\t\tat", "if key <= cells {\n\t\t\tat"),
+    ("the cell sort falls", "Grid.roc", "if (a < b) Before else if (a > b) After else Same", "if (a > b) Before else if (a < b) After else Same"),
+    ("the cell sort leaves a run of two", "Grid.roc", "if end > first + 1 {", "if end > first + 2 {"),
+    ("the used slots ignore n", "Grid.roc", "word(params, 0).to_u64().min(keys.len() // 4)", "keys.len() // 4"),
+    ("params swaps n and cells", "Grid.roc", ".u32(v.n).u32(v.cells)", ".u32(v.cells).u32(v.n)"),
+    ("the scatter pass is not the fourth kernel", "Grid.roc", "{ kernel: g.kernel + 4, binds", "{ kernel: g.kernel + 3, binds"),
+    ("the clear pass covers one workgroup only", "Grid.roc", "items: Count(g.cells), repeat: 1 },\n\t\t\t{ kernel: g.kernel + 1", "items: Count(1), repeat: 1 },\n\t\t\t{ kernel: g.kernel + 1"),
+    ("no flip stage", "Sort.roc", "$out = $out.append($k - 1)", "$out = $out"),
+    ("disperse stops early", "Sort.roc", "while $j > 0 {", "while $j > 1 {"),
+    ("stages for one item short of a power of two", "Sort.roc", "while $k < capacity {", "while $k * 2 < capacity {"),
+    ("a partner at n is read", "Sort.roc", "if other < n {", "if other <= n {"),
+    ("values are not compared", "Sort.roc", "before = tk < mk or (tk == mk and tv < mv)\n\t\t\tafter = mk < tk or (mk == tk and mv < tv)", "before = tk < mk\n\t\t\tafter = mk < tk"),
+    ("the higher index keeps the lower pair", "Sort.roc", "($i < other and before) or ($i > other and after)", "($i < other and after) or ($i > other and before)"),
+    ("bitonic params swap mask and n", "Sort.roc", ".u32(mask).u32(n)", ".u32(n).u32(mask)"),
+    ("one stage window is reused", "Sort.roc", "$w = $w + 1\n\t\t}\n\t\t$pen", "$w = $w\n\t\t}\n\t\t$pen"),
+    ("radix digits round down", "Sort.roc", "else (bits + 3) // 4", "else (bits // 4).max(1)"),
+    ("the table is one block short", "Sort.roc", "16 * ((capacity + 255) // 256)", "16 * (capacity // 256).max(1)"),
+    ("the radix shift does not move", "Sort.roc", ".u32(n).u32(4 * $d)", ".u32(n).u32(0)"),
+    ("only one radix digit", "Sort.roc", "while $d < Sort.radix_digits(g.bits) {", "while $d < 1 {"),
+    ("the digit of the table is block major", "Sort.roc", "$table = put($table, $d * blocks + $b, count)", "$table = put($table, $b * 16 + $d, count)"),
+    ("the radix rank goes on over blocks", "Sort.roc", "$next = List.repeat(0.U32, 16)\n\t\t}", "$next = $next\n\t\t}"),
+    ("equal digits swap", "Sort.roc", "rank = $next.get(d) ?? 0", "rank = (if ($i % 256 < 2) 1 - ($next.get(d) ?? 0).min(1) else $next.get(d) ?? 0)"),
+    ("radix uses all pairs", "Sort.roc", "n = used(word(params, 0), src)\n\tshift = word(params, 1)\n\tblocks = (n + 255) // 256\n\tvar $out", "n = src.len() // 8\n\tshift = word(params, 1)\n\tblocks = (n + 255) // 256\n\tvar $out"),
+]
+
 
 # rb-gpu-prims: reduce, scan and compaction.
 MUTANTS.setdefault("rb-gpu-prims", []).extend([
