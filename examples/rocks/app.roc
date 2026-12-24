@@ -2,6 +2,7 @@ app [Model, main] {
 	core: "../../.tmp/roc-boink/packages/core/main.roc",
 	draw: "../../rb-draw/main.roc",
 	html: "../../.tmp/roc-boink/packages/html/main.roc",
+	input: "../../rb-input/main.roc",
 	math: "../../rocco-math/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
 	rb: "../../rb-core/main.roc",
@@ -18,6 +19,9 @@ import core.View
 import html.Html exposing [attr, el, on_click_with, text, text_of]
 import rb.Game
 import rb.Store
+import input.Actions
+import input.Mapper
+import input.Source
 import draw.Draw
 import draw.Pen
 import draw.Sprites
@@ -48,7 +52,7 @@ Rock := { x : F32, y : F32, vx : F32, vy : F32, angle : F32, spin : F32, life : 
 	alive = |r| r.life > 0
 
 	# Scalars in, scalars out: no list, no Str, no closure.
-	step : Rock, Game.Ctx(Act) -> Rock
+	step : Rock, Game.Ctx(Actions(Act)) -> Rock
 	step = |r, c| { ..r, x: wrap(r.x + r.vx * c.dt, field_w), y: wrap(r.y + r.vy * c.dt, field_h), angle: r.angle + r.spin * c.dt, life: r.life - c.dt }
 
 	draw : Rock, Pen, Store.Pose -> Pen
@@ -62,15 +66,37 @@ Shot := { x : F32, y : F32, vx : F32, vy : F32, ttl : F32 }.{
 	alive : Shot -> Bool
 	alive = |s| s.ttl > 0
 
-	step : Shot, Game.Ctx(Act) -> Shot
+	step : Shot, Game.Ctx(Actions(Act)) -> Shot
 	step = |s, c| { ..s, x: s.x + s.vx * c.dt, y: s.y + s.vy * c.dt, ttl: s.ttl - c.dt }
 
 	draw : Shot, Pen, Store.Pose -> Pen
 	draw = |_s, pen, at| pen.sprite(shot_sprite, at)
 }
 
-# The input of a fixed step: a Space press (in the first step of a frame only) and the turn.
-Act : { fire : Bool, turn : F32 }
+# The actions of the game. `Turn` holds an axis value, so its index is below 8.
+Act := [Turn, Fire].{
+	index : Act -> U64
+	index = |a|
+		match a {
+			Turn => 0
+			Fire => 8
+		}
+}
+
+# Space fires once a press; the arrows turn, the left one the other way.
+bindings : List(Source.Context(Act))
+bindings = [
+	{
+		name: "gameplay",
+		priority: 0,
+		on: True,
+		bindings: [
+			Source.bind(Fire, Key(Space), Pressed),
+			Source.bind(Turn, Key(ArrowRight), Down),
+			{ action: Turn, source: Key(ArrowLeft), mods: [Negate], trigger: Down },
+		],
+	},
+]
 
 # `old` and `broken`: the wrong form of the test only.
 W : { rocks : Store(Rock), shots : Store(Shot), wave : U64, turret : F32, broken : Bool, old : Store(Rock) }
@@ -126,11 +152,11 @@ shot_of = |heading, ttl| {
 # Once a step: turn and fire, and a new wave when the field is empty.
 # `ring(w1, turret, 0)` and not `if fire ring(w1, ..) else w1`: a branch that gives back its
 # input keeps that input alive, so the later writes of this step copy its stores.
-react : W, Game.Ctx(Act) -> W
+react : W, Game.Ctx(Actions(Act)) -> W
 react = |w0, c| {
-	turret = w0.turret + c.input.turn * 3 * c.dt
+	turret = w0.turret + c.input.axis1(Turn) * 3 * c.dt
 	w1 = Game.spawn({ ..w0, turret }, shots, shot_of(turret + 0.05 * c.tick.to_f32(), 1000 * c.dt))
-	shots_n = if (c.input.fire) 32 else 0
+	shots_n = if (c.input.pressed(Fire)) 32 else 0
 	w2 = ring(w1, turret, shots_n)
 	if w2.rocks.len() > 0 {
 		w2
@@ -170,7 +196,7 @@ ring_from = |w, turret, n, i|
 		w
 	}
 
-spec : Game.Spec(W, Act)
+spec : Game.Spec(W, Actions(Act))
 spec = {
 	step_ns: 8333333,
 	max_steps: 4,
@@ -178,7 +204,7 @@ spec = {
 	systems: [Game.system(rocks, Rock.step), Game.system(shots, Shot.step)],
 	huds: [Game.hud("wave", |w| w.wave)],
 	react,
-	merge: |a, b| { fire: a.fire or b.fire, turn: b.turn },
+	merge: Actions.merge,
 }
 
 # The sprite limits of the two batches: rocks, then shots.
@@ -191,8 +217,8 @@ shot_limit = 2048
 instance_bytes : U64
 instance_bytes = Draw.instance_bytes([rock_limit, shot_limit])
 
-# The game part of the model: the game and its draw.
-Play : { game : Game.State(W, Act), draw : Draw }
+# The game part of the model: the game, its draw and its input.
+Play : { game : Game.State(W, Actions(Act)), draw : Draw, mapper : Mapper(Act), contexts : List(Source.Context(Act)) }
 
 Model : { play : Play, note : Str }
 
@@ -208,6 +234,8 @@ init! = |_flags, ctx| {
 		play: {
 			game: Game.start(spec, { rocks: Store.with_capacity(wave_size), shots: Store.with_capacity(2048), wave: 0, turret: 0, broken: False, old: Store.with_capacity(0) }),
 			draw: Draw.new(65536 + instance_bytes),
+			mapper: Mapper.new({}),
+			contexts: bindings,
 		},
 		note: "",
 	}
@@ -216,12 +244,12 @@ init! = |_flags, ctx| {
 # One frame: the fixed steps, then the draw at the pose between the last two steps.
 frame_step : Play, Frame.Input -> Play
 frame_step = |play, i| {
-	{ game, draw } = play
-	turn = (if (i.controls.key_down(ArrowRight)) 1 else 0) - (if (i.controls.key_down(ArrowLeft)) 1 else 0)
-	g = Game.step(spec, game, { now_ns: i.now_ns, first: { fire: i.controls.key_pressed(Space), turn }, later: { fire: False, turn } })
+	{ game, draw, mapper, contexts } = play
+	input = Mapper.eval(mapper, contexts, i.controls, i.now_ns)
+	g = Game.step(spec, game, { now_ns: i.now_ns, first: input.first, later: input.later })
 	alpha = Game.alpha(g)
 	d = draw.begin({ width: 800, height: 600 }).batch(g.user.rocks, alpha, rock_limit).batch(g.user.shots, alpha, shot_limit).finish()
-	{ game: g, draw: d }
+	{ game: g, draw: d, mapper: input.mapper, contexts }
 }
 
 out : Play -> Frame.Out

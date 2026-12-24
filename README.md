@@ -17,7 +17,7 @@ compiler named in `.roc-version`.
 | `rb-phys-worker` | the default backend of `rb-phys`: `Port`, which runs the CPU world in a Worker service, and `Service`, the code of that service |
 | `rb-sound` | speakers paired by id, gain and pan from a listener |
 | `rb-assets` | asset packs, one load task per pack, handles |
-| `rb-input` | input actions, contexts, modifiers, triggers, rebinding |
+| `rb-input` | input actions for keys, mouse buttons and mouse motion (`Mapper`, `Actions`), bindings in contexts with priorities, modifiers and triggers (`Source`), rebinding with conflicts and saved text (`Rebind`) |
 | `rb-game` | the glue to the roc-boink frame loop |
 | `rb-gpu` | GPU stores of streams, compute graphs walked into a command list, their checks, answers through `Late`, and a CPU executor of every graph |
 | `rb-gpu-prims` | GPU primitives for graphs of `rb-gpu`, each with a WGSL kernel and a Roc twin: reduce, exclusive sum, compaction of event records into an event stream, uniform grid build, bitonic sort, stable radix sort |
