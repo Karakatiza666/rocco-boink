@@ -32,6 +32,8 @@ expect same_in_worker(Slots)
 expect same_in_worker(Pile)
 expect same_in_worker(Coast)
 expect same_in_worker(Steer)
+expect same_in_worker(Weight)
+expect same_in_worker(Teleport)
 expect same_in_worker(Solid)
 expect same_in_worker(Walker)
 expect same_in_worker(Bullet)
@@ -56,6 +58,8 @@ expect free_on_gpu(Slots)
 expect free_on_gpu(Asks)
 expect free_on_gpu(Coast)
 expect free_on_gpu(Steer)
+expect free_on_gpu(Weight)
+expect free_on_gpu(Teleport)
 # Two kinematic bodies: no solver, and the events may move by one step.
 expect free_on_gpu(Touch)
 
@@ -179,6 +183,19 @@ expect {
 # The body stops at the last Place (x 2.1); Aim leaves it at x 2.
 expect near(last(inline(Coast), 0).x, 2.1, 0.001) and last(inline(Steer), 0).x == 2.0
 
+# A circle of r 0.5 and a box of half size 0.3 have their volumes: pi / 6 and 0.36.
+expect {
+	r = inline(Weight)
+	near(speed(r, 0), 1.9099, 0.001) and near(speed(r, 1), 2.7778, 0.001)
+}
+
+# Slot 0 stops where it is placed. Slot 1 keeps only the Kick of the step of the Place: the
+# speed of a disc (mass 1.767) after an impulse of 1.
+expect {
+	r = inline(Teleport)
+	speed(r, 0) == 0.0 and near(last(r, 0).x, 8.0, 0.001) and near(speed(r, 1), 0.5659, 0.001)
+}
+
 # `Auto` is each of its three backends: the same bits at every step.
 auto_is : Scenes.Scene, [Gpu, Worker, Main] -> Bool
 auto_is = |scene, arm| {
@@ -197,7 +214,7 @@ expect Scenes.flat.all(|s| auto_is(s, Gpu))
 expect Scenes.flat.concat(Scenes.solid).all(|s| auto_is(s, Worker))
 expect Scenes.flat.concat(Scenes.solid).all(|s| auto_is(s, Main))
 
-# Known differences of the GPU world. Each expect pins today's behaviour: when the GPU world
+# The known difference of the GPU world. The expect pins today's behaviour: when the GPU world
 # (or the CPU world) changes it, move the scene to the scenes that agree.
 
 speed : Rig.Run, U32 -> F32
@@ -208,12 +225,6 @@ speed = |run, slot| {
 		Err(_) => -999.0
 	}
 }
-
-# Mass: CPU volume 4/3 pi r^3, GPU area pi r^2: for r 0.5 the GPU speed is 2/3 of the CPU's.
-expect near(speed(gpu(Weight), 0) / speed(inline(Weight), 0), 0.6667, 0.001)
-
-# CPU: a placed dynamic body keeps its speed. GPU: it stops.
-expect speed(inline(Teleport), 0) > 1.0 and speed(gpu(Teleport), 0) == 0.0
 
 # CPU: a Begin for each ball on the floor. GPU: one, as the floor is the lower slot of both.
 expect Compare.events(inline(Crowd).log).len() == 2 and Compare.events(gpu(Crowd).log).len() == 1

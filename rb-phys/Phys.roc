@@ -26,6 +26,10 @@ Phys :: [].{
 
 	## `Box`: half sizes. `Capsule`: radius and half length of the axis, which is the local y.
 	## `Hull` and `Mesh`: ids of loaded geometry.
+	##
+	## Mass is the volume of the 3D shape (density 1) on every backend. In a `D2` world a `Sphere`
+	## (a circle) of radius r weighs as a sphere of radius r, and a `Box` as a box of depth 1
+	## (mass 4 hx hy), whatever its `hz`.
 	Shape : [Sphere({ r : F32 }), Box({ hx : F32, hy : F32, hz : F32 }), Capsule({ r : F32, half : F32 }), Hull(U32), Mesh(U32)]
 
 	ShapeTag : [Sphere, Box, Capsule, Hull, Mesh]
@@ -38,7 +42,9 @@ Phys :: [].{
 	## `report`: give contact events for this body. `bullet`: continuous collision.
 	Spec : { kind : Phys.Kind, shape : Phys.Shape, material : U32, layer : U32, mask : U32, report : Bool, bullet : Bool, at : Phys.Pose }
 
-	## What gameplay puts on a body for one step.
+	## What gameplay puts on a body for one step. `Place` sets the pose. It also stops a dynamic
+	## body (linear and angular velocity 0); a `Push` or `Kick` of the same step still acts. A
+	## kinematic body moves to the pose in that step, with the velocity of that move.
 	Drive : [Push({ fx : F32, fy : F32, fz : F32 }), Kick({ ix : F32, iy : F32, iz : F32 }), Aim({ vx : F32, vy : F32, vz : F32, max_force : F32 }), Move({ dx : F32, dy : F32, dz : F32, jump : Bool }), Place(Phys.Pose)]
 
 	## A query. It hits a body when `mask` and the body's layer share a bit. `at`: `Now` is the

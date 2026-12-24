@@ -306,7 +306,7 @@ CpuWorld :: {
 				Character => 3
 			}
 			spec = { kind: sb.kind, shape: sb.shape, material: sb.material, layer: sb.layer, mask: sb.mask, report: sb.report, bullet: sb.bullet, at: sb.pose }
-			b0 = spawned(meshes, spec, sb.gen)
+			b0 = spawned(meshes, spec, sb.gen, setup.dims == D2)
 			v = sb.velocity
 			b = { ..b0, kind, v: { x: v.vx, y: v.vy, z: v.vz }, w: { x: v.wx, y: v.wy, z: v.wz }, asleep: sb.asleep }
 			$bodies = $bodies.set(sb.slot.to_u64(), b) ?? []
@@ -466,10 +466,10 @@ correction = |batch| {
 	$found
 }
 
-## Mass from a density of 1. Static, kinematic and character bodies and meshes do not move
-## by impulses.
-mass_of : Phys.Shape, U32 -> (F32, V)
-mass_of = |shape, kind| {
+## Mass is the volume of the 3D shape (density 1); in 2D (`flat`) a box has depth 1. Static,
+## kinematic and character bodies and meshes do not move by impulses.
+mass_of : Phys.Shape, U32, Bool -> (F32, V)
+mass_of = |shape, kind, flat| {
 	pi = 3.1415927
 	(m, ix, iy, iz) =
 		match shape {
@@ -479,8 +479,9 @@ mass_of = |shape, kind| {
 				(mass, i, i, i)
 			}
 			Box(h) => {
-				mass = 8.0 * h.hx * h.hy * h.hz
-				(mass, mass / 3.0 * (h.hy * h.hy + h.hz * h.hz), mass / 3.0 * (h.hx * h.hx + h.hz * h.hz), mass / 3.0 * (h.hx * h.hx + h.hy * h.hy))
+				hz = if (flat) 0.5 else h.hz
+				mass = 8.0 * h.hx * h.hy * hz
+				(mass, mass / 3.0 * (h.hy * h.hy + hz * hz), mass / 3.0 * (h.hx * h.hx + hz * hz), mass / 3.0 * (h.hx * h.hx + h.hy * h.hy))
 			}
 			Capsule(c) => {
 				r2 = c.r * c.r
@@ -507,8 +508,8 @@ is_mesh = |s|
 	}
 
 ## A new body from its spec.
-spawned : Mesh.Table, Phys.Spec, U32 -> CpuWorld.Slot
-spawned = |meshes, spec, gen| {
+spawned : Mesh.Table, Phys.Spec, U32, Bool -> CpuWorld.Slot
+spawned = |meshes, spec, gen, flat| {
 	kind0 = match spec.kind {
 		Static => kind_static
 		Kinematic => kind_kinematic
@@ -516,7 +517,7 @@ spawned = |meshes, spec, gen| {
 		Character => kind_character
 	}
 	kind = if (is_mesh(spec.shape)) kind_static else kind0
-	(inv_m, inv_i) = mass_of(spec.shape, kind)
+	(inv_m, inv_i) = mass_of(spec.shape, kind, flat)
 	p = { x: spec.at.x, y: spec.at.y, z: spec.at.z }
 	q = { x: spec.at.qx, y: spec.at.qy, z: spec.at.qz, w: spec.at.qw }
 	(lo, hi) = Collide.bounds(meshes, spec.shape, p, q)
@@ -567,6 +568,8 @@ read_batch = |r, batch, replay| {
 	var $past = past0
 	var $asks = asks0
 	var $ticket = 0.U32
+	# Kicks come after the other records, so a `Place` of the same step does not stop them.
+	var $kicks = []
 	var $at = Wire.first_record
 	var $more = True
 	while $more {
@@ -591,7 +594,7 @@ read_batch = |r, batch, replay| {
 					Spawn(s) => {
 						slot = s.slot.to_u64()
 						if slot < $bodies.len() {
-							$bodies = $bodies.set(slot, spawned(meshes, s.spec, s.gen)) ?? []
+							$bodies = $bodies.set(slot, spawned(meshes, s.spec, s.gen, $setup.dims == D2)) ?? []
 						}
 					}
 					Remove(x) => {
@@ -603,7 +606,14 @@ read_batch = |r, batch, replay| {
 					Drive(d) => {
 						b = $bodies.get(d.slot.to_u64()) ?? vacant
 						if b.live and b.gen == d.gen {
-							$bodies = drive($bodies, d.slot.to_u64(), b, d.drive, meshes)
+							match d.drive {
+								Kick(_) => {
+									$kicks = $kicks.append(d)
+								}
+								_ => {
+									$bodies = drive($bodies, d.slot.to_u64(), b, d.drive, meshes)
+								}
+							}
 						}
 					}
 					Ask(a) => {
@@ -623,6 +633,12 @@ read_batch = |r, batch, replay| {
 			_ => {
 				$more = False
 			}
+		}
+	}
+	for d in $kicks {
+		b = $bodies.get(d.slot.to_u64()) ?? vacant
+		if b.live and b.gen == d.gen {
+			$bodies = drive($bodies, d.slot.to_u64(), b, d.drive, meshes)
 		}
 	}
 	{ setup: $setup, bodies: $bodies, order: $order, solv: $solv, kept: $kept, past: $past, asks: $asks, ticket: $ticket }
@@ -649,7 +665,7 @@ drive = |bodies, slot, b0, what, meshes| {
 			} else {
 				(lo, hi) = Collide.bounds(meshes, b.shape, p, q)
 				fall = if (b.kind == kind_character) 0.0 else b.fall
-				wake_around(bodies.set(slot, { ..b, p, q, lo, hi, fall }) ?? [], b.lo, b.hi)
+				wake_around(bodies.set(slot, { ..b, p, q, v: zero, w: zero, lo, hi, fall }) ?? [], b.lo, b.hi)
 			}
 		}
 	}
@@ -2036,6 +2052,29 @@ expect {
 	w = stepped(w0, |b| Wire.put_drive(Wire.put_drive(Wire.put_drive(Wire.put_drive(b, 0, 0, Kick({ ix: 2.0, iy: 0.0, iz: 0.0 })), 1, 0, Push({ fx: 0.0, fy: 6.0, fz: 0.0 })), 2, 0, Aim({ vx: 3.0, vy: 0.0, vz: 0.0, max_force: 100000.0 })), 3, 0, Aim({ vx: 3.0, vy: 0.0, vz: 0.0, max_force: 1.0 })))
 	next = idle(w, 1)
 	body_of(w, 0).v.x == 2.0 * im and body_of(w, 1).v.y == 6.0 * im * dt and body_of(w, 2).v.x == 3.0 and about(body_of(w, 3).v.x, dt * im, 0.00001) and body_of(next, 1).v.y == 6.0 * im * dt and body_of(next, 2).v.x == 3.0
+}
+
+# Place stops a moving, spinning dynamic body; a Kick of the same step, before or after it, stays.
+expect {
+	w0 = world_of(weightless, [ball(0.5, 0.0, 0.0, 0.0)], 0)
+	m = 1.0 / body_of(w0, 0).inv_m
+	spun = { ..body_of(w0, 0), v: { x: 3.0, y: 0.0, z: 1.0 }, w: { x: 0.0, y: 2.0, z: 5.0 } }
+	w1 = { ..w0, bodies: w0.bodies.set(0, spun) ?? [] }
+	place = |b| Wire.put_drive(b, 0, 0, Place({ ..Phys.identity, x: 8.0 }))
+	still = body_of(stepped(w1, place), 0)
+	before = body_of(stepped(w1, |b| place(kick(0, 2.0 * m, 0.0, 0.0)(b))), 0)
+	after = body_of(stepped(w1, |b| kick(0, 2.0 * m, 0.0, 0.0)(place(b))), 0)
+	still.v == zero and still.w == zero and still.p.x == 8.0 and about(before.v.x, 2.0, 0.00001) and before.v.z == 0.0 and after.v == before.v
+}
+
+# Mass is the volume: in 2D a box has depth 1, whatever its hz; in 3D it has its own depth.
+expect {
+	specs = [ball(0.5, 0.0, 0.0, 0.0), thing(Dynamic, Box({ hx: 0.5, hy: 0.25, hz: 2.0 }), 5.0, 0.0, 0.0)]
+	flat = world_of({ ..weightless, dims: D2 }, specs, 0)
+	deep = world_of(weightless, specs, 0)
+	mass = |w, i| 1.0 / body_of(w, i).inv_m
+	back = CpuWorld.restore(flat, CpuWorld.snapshot(flat)) ?? deep
+	about(mass(flat, 0), 0.5235988, 0.00001) and mass(flat, 0) == mass(deep, 0) and about(mass(flat, 1), 0.5, 0.00001) and about(mass(deep, 1), 2.0, 0.00001) and mass(back, 1) == mass(flat, 1)
 }
 
 # A drive with a stale generation does nothing.

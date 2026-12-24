@@ -23,6 +23,10 @@ import Kernels
 ## its angle. The world wraps: cell (x, y) is the cell (x mod w, y mod h) of the grid. A body
 ## larger than half a cell is in no cell; every other body tests it, and it tests every body.
 ##
+## Mass is the volume of the 3D shape (density 1): a circle of radius r weighs as a sphere of
+## radius r, a box as a box of depth 1 (4 hx hy), whatever its `hz`. A `Place` moves a body and
+## stops it; a `Push` or `Kick` of the same step still acts.
+##
 ## Events: at most one per slot and step, for the lower slot of a pair of which one reports:
 ## `Begin` when it starts to touch a partner (overlap, or a gap below `skin`), `End` when the
 ## partner stops. A removed body gives no `End` of its own. No `Hit` events, no state hash, no
@@ -612,7 +616,7 @@ shape_of = |spec, gen, cell| {
 		Character => 0
 	}
 	(form, a, b, mass, extent) = match spec.shape {
-		Sphere(c) => (1, c.r, 0.0, pi * c.r * c.r, c.r)
+		Sphere(c) => (1, c.r, 0.0, 4.0 / 3.0 * pi * c.r * c.r * c.r, c.r)
 		Box(x) => (2, x.hx, x.hy, 4.0 * x.hx * x.hy, (x.hx * x.hx + x.hy * x.hy).sqrt())
 		_ => (0, 0.0, 0.0, 0.0, 0.0)
 	}
@@ -843,7 +847,8 @@ expect {
 	(r0, a) = add(begin(c, opts), ball(2.0, 2.0, 1.0))
 	(r1, k) = add(r0, { ..ball(6.0, 2.0, 0.5), kind: Kinematic })
 	(r2, q) = add(r1, ball(2.0, 6.0, 1.0))
-	r3 = tick(r2, |s| s.drive(a, Kick({ ix: pi, iy: 0.0, iz: 0.0 })).drive(k, Aim({ vx: 0.0, vy: 2.0, vz: 0.0, max_force: 0.0 })).drive(q, Push({ fx: 0.0, fy: 100.0 * pi, fz: 0.0 })))
+	m = 4.0 / 3.0 * pi
+	r3 = tick(r2, |s| s.drive(a, Kick({ ix: m, iy: 0.0, iz: 0.0 })).drive(k, Aim({ vx: 0.0, vy: 2.0, vz: 0.0, max_force: 0.0 })).drive(q, Push({ fx: 0.0, fy: 100.0 * m, fz: 0.0 })))
 	s = view(r3)
 	va = s.velocity(a) ?? { vx: 0.0, vy: 0.0, vz: 0.0, wx: 0.0, wy: 0.0, wz: 0.0 }
 	vk = s.velocity(k) ?? { vx: 0.0, vy: 0.0, vz: 0.0, wx: 0.0, wy: 0.0, wz: 0.0 }
@@ -855,7 +860,7 @@ expect {
 expect {
 	c = { ..flat(4), gravity: { x: 0.0, y: 0.0, z: 0.0 }, out: { poses: All, velocities: Bool.True } }
 	(r0, a) = add(begin(c, opts), ball(2.0, 2.0, 1.0))
-	kick = Kick({ ix: pi, iy: 0.0, iz: 0.0 })
+	kick = Kick({ ix: 4.0 / 3.0 * pi, iy: 0.0, iz: 0.0 })
 	r1 = tick(r0, |s| s.drive(a, kick).drive(a, kick))
 	r2 = ticks(r1, 1)
 	v = view(r2).velocity(a) ?? { vx: 0.0, vy: 0.0, vz: 0.0, wx: 0.0, wy: 0.0, wz: 0.0 }
@@ -872,11 +877,32 @@ expect {
 	close(speed(r1).vx, 100.0, 0.001) and close(speed(r1).vy, 200.0, 0.001) and speed(r2).vx == 0.0 and speed(r2).vy == 0.0 and pose_of(view(r2), k) == pose_of(view(r1), k) and close(pose_of(view(r2), k).x, 6.0, 0.0001)
 }
 
+# Place stops a moving dynamic body; a Kick of the same step stays.
+expect {
+	c = { ..flat(4), gravity: { x: 0.0, y: 0.0, z: 0.0 }, out: { poses: All, velocities: Bool.True } }
+	(r0, a) = add(begin(c, opts), ball(2.0, 2.0, 1.0))
+	kick = Kick({ ix: 4.0 / 3.0 * pi, iy: 0.0, iz: 0.0 })
+	r1 = tick(r0, |s| s.drive(a, kick))
+	r2 = tick(r1, |s| s.drive(a, Place(xy(6.0, 2.0))))
+	r3 = tick(r1, |s| s.drive(a, kick).drive(a, Place(xy(6.0, 2.0))))
+	speed = |r| (view(r).velocity(a) ?? { vx: -1.0, vy: 0.0, vz: 0.0, wx: 0.0, wy: 0.0, wz: 0.0 }).vx
+	speed(r2) == 0.0 and pose_of(view(r2), a).x == 6.0 and close(speed(r3), 1.0, 0.001)
+}
+
+# A box weighs as a box of depth 1, whatever its hz.
+expect {
+	c = { ..flat(4), gravity: { x: 0.0, y: 0.0, z: 0.0 }, out: { poses: All, velocities: Bool.True } }
+	(r0, a) = add(begin(c, opts), { ..ball(2.0, 2.0, 0.5), shape: Box({ hx: 0.5, hy: 0.25, hz: 2.0 }) })
+	r1 = tick(r0, |s| s.drive(a, Kick({ ix: 1.0, iy: 0.0, iz: 0.0 })))
+	v = view(r1).velocity(a) ?? { vx: 0.0, vy: 0.0, vz: 0.0, wx: 0.0, wy: 0.0, wz: 0.0 }
+	close(v.vx, 2.0, 0.001)
+}
+
 # Aim of a dynamic body is held to max_force.
 expect {
 	c = { ..flat(4), gravity: { x: 0.0, y: 0.0, z: 0.0 }, out: { poses: All, velocities: Bool.True } }
 	(r0, a) = add(begin(c, opts), ball(2.0, 2.0, 1.0))
-	r1 = tick(r0, |s| s.drive(a, Aim({ vx: 10.0, vy: 0.0, vz: 0.0, max_force: 100.0 * pi })))
+	r1 = tick(r0, |s| s.drive(a, Aim({ vx: 10.0, vy: 0.0, vz: 0.0, max_force: 100.0 * 4.0 / 3.0 * pi })))
 	v = view(r1).velocity(a) ?? { vx: 0.0, vy: 0.0, vz: 0.0, wx: 0.0, wy: 0.0, wz: 0.0 }
 	close(v.vx, 1.0, 0.001)
 }
@@ -1087,7 +1113,7 @@ expect {
 expect {
 	c = { ..flat(4), gravity: { x: 0.0, y: 0.0, z: 0.0 }, out: { poses: All, velocities: Bool.True } }
 	(r0, a) = add(begin(c, opts), ball(2.0, 2.0, 1.0))
-	kick = Kick({ ix: pi, iy: 0.0, iz: 0.0 })
+	kick = Kick({ ix: 4.0 / 3.0 * pi, iy: 0.0, iz: 0.0 })
 	r2 = tick(tick(r0, |s| s.drive(a, kick)), |s| s.drive(a, kick))
 	v = view(r2).velocity(a) ?? { vx: 0.0, vy: 0.0, vz: 0.0, wx: 0.0, wy: 0.0, wz: 0.0 }
 	close(v.vx, 2.0, 0.001)

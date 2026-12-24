@@ -8,13 +8,13 @@ import phys.Snapshot
 ## snapshot of an earlier step), so every backend and every latency gets the same batches.
 Scenes :: [].{
 
-	## The first ten run on every backend; the next five only on the CPU world (`Inline`,
-	## `Port`). The last three show where the GPU world differs from the CPU world today.
+	## The 2D scenes of `flat` run on every backend; those of `solid` only on the CPU world
+	## (`Inline`, `Port`). `gaps` shows where the GPU world differs from the CPU world today.
 	Scene : [Fall, Drives, Rest, Shove, Touch, Asks, Slots, Pile, Coast, Steer, Solid, Walker, Bullet, Ground, Rewind, Weight, Teleport, Crowd]
 
 	## The 2D scenes of circles and boxes.
 	flat : List(Scenes.Scene)
-	flat = [Fall, Drives, Rest, Shove, Touch, Asks, Slots, Pile, Coast, Steer]
+	flat = [Fall, Drives, Rest, Shove, Touch, Asks, Slots, Pile, Coast, Steer, Weight, Teleport]
 
 	## The scenes that need the CPU world: 3D, characters, bullets, meshes, snapshots.
 	solid : List(Scenes.Scene)
@@ -22,7 +22,7 @@ Scenes :: [].{
 
 	## The known differences of the GPU world: each one is pinned by an expect.
 	gaps : List(Scenes.Scene)
-	gaps = [Weight, Teleport, Crowd]
+	gaps = [Crowd]
 
 	name : Scenes.Scene -> Str
 	name = |scene|
@@ -64,10 +64,10 @@ Scenes :: [].{
 			Bullet => "a fast bullet does not pass through a thin wall"
 			Ground => "bodies rest on a static mesh"
 			Rewind => "a snapshot restores a step and the world runs again from it"
-			Weight => "one Kick gives a circle of r 0.5 another speed on the GPU (area, not volume)"
+			Weight => "one Kick gives a circle and a box the same speed: mass is the volume"
 			Coast => "a kinematic body with no Place stays where it is"
 			Steer => "Aim does nothing to a kinematic body"
-			Teleport => "Place stops a moving dynamic body on the GPU only"
+			Teleport => "Place stops a moving dynamic body; a Kick of the same step stays"
 			Crowd => "the GPU gives one contact per step to the lower slot of a pair"
 		}
 
@@ -155,8 +155,7 @@ circle = |x, y, r| body(Dynamic, Sphere({ r: r }), x, y, Bool.True)
 square : F32, F32, F32 -> Phys.Spec
 square = |x, y, h| body(Dynamic, Box({ hx: h, hy: h, hz: h }), x, y, Bool.True)
 
-# A circle of r 0.75 and a box of hz 0.5 weigh the same in the CPU world (volume) and in the GPU
-# world (area), so a force acts the same on both. Other sizes do not (see `Conformance`).
+# The circle and the box of the scenes with forces; the box has the 2D depth of 1.
 disc : F32, F32 -> Phys.Spec
 disc = |x, y| circle(x, y, 0.75)
 
@@ -420,9 +419,9 @@ rewind = |s| {
 weight : Sim(b) -> Sim(b)
 weight = |s|
 	if s.now() == 1 {
-		spawn(s, [circle(2.0, 2.0, 0.5)])
+		spawn(s, [circle(2.0, 2.0, 0.5), square(2.0, 5.0, 0.3)])
 	} else if s.now() == 2 {
-		s.drive(nth(0), Kick({ ix: 1.0, iy: 0.0, iz: 0.0 }))
+		s.drive(nth(0), Kick({ ix: 1.0, iy: 0.0, iz: 0.0 })).drive(nth(1), Kick({ ix: 1.0, iy: 0.0, iz: 0.0 }))
 	} else {
 		s
 	}
@@ -450,11 +449,12 @@ steer = |s|
 teleport : Sim(b) -> Sim(b)
 teleport = |s|
 	if s.now() == 1 {
-		spawn(s, [disc(2.0, 2.0)])
+		spawn(s, [disc(2.0, 2.0), disc(2.0, 6.0)])
 	} else if s.now() == 2 {
-		s.drive(nth(0), Kick({ ix: 3.0, iy: 0.0, iz: 0.0 }))
+		s.drive(nth(0), Kick({ ix: 3.0, iy: 0.0, iz: 0.0 })).drive(nth(1), Kick({ ix: 3.0, iy: 0.0, iz: 0.0 }))
 	} else if s.now() == 5 {
-		s.drive(nth(0), Place(at(8.0, 2.0, 0.0)))
+		kicked = s.drive(nth(1), Kick({ ix: 1.0, iy: 0.0, iz: 0.0 }))
+		kicked.drive(nth(0), Place(at(8.0, 2.0, 0.0))).drive(nth(1), Place(at(8.0, 6.0, 0.0)))
 	} else {
 		s
 	}
