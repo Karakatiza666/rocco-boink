@@ -147,8 +147,19 @@ Late :: {
 
 	## The gate of gameplay step `m`. It never waits.
 	gate : Late, U64 -> (Late, Late.Gate)
-	gate = |before, m| {
-		need = before.need_of(m)
+	gate = |late, m| {
+		fixed =
+			match late.latency {
+				Fixed(_) => True
+				WhenReady(_) => False
+			}
+		late.pass(late.need_of(m), fixed)
+	}
+
+	# The gate of a step that cannot run without the answer of `need`. `exact`: it reads that
+	# answer (or a newer one that a gate gave out), not the newest.
+	pass : Late, U64, Bool -> (Late, Late.Gate)
+	pass = |before, need, exact| {
 		# The stall ran out: the answers that the step waits for are lost. An answer that
 		# came in this turn is already in its area, so it is not lost.
 		late = if (before.settled_upto() < need and before.stalled > before.stall_frames) before.give_up(need) else before
@@ -158,11 +169,7 @@ Late :: {
 			holds2 = if (arrival_turn) holds else holds + 1
 			({ latency, stall_frames, cap, steps, states, asked, done, view, waiting: need, stalled, held_now: True, arrival_turn, holds: holds2, lates }, Hold)
 		} else {
-			to =
-				match late.latency {
-					Fixed(_) => if (need > late.done) need else late.done
-					WhenReady(_) => settled
-				}
+			to = if (!exact) settled else if (need > late.done) need else late.done
 			from = late.done + 1
 			var $view = late.view
 			var $s = from
@@ -172,17 +179,22 @@ Late :: {
 				}
 				$s = $s + 1
 			}
-			missing =
-				match late.latency {
-					Fixed(_) => need > 0 and !late.arrived(need)
-					WhenReady(_) => need > $view
-				}
+			missing = if (exact) need > 0 and !late.arrived(need) else need > $view
 			result = if (missing) Lost({ step: need, view: $view, from, to }) else Ready({ view: $view, from, to })
 			{ latency, stall_frames, cap, steps, states, asked, done: _, view: _, waiting: _, stalled: _, held_now, arrival_turn, holds, lates } = late
 			lates2 = if (arrival_turn) lates + 1 else lates
 			({ latency, stall_frames, cap, steps, states, asked, done: to, view: $view, waiting: 0, stalled: 0, held_now, arrival_turn, holds, lates: lates2 }, result)
 		}
 	}
+
+	## True when `gate_view(v)` does not hold.
+	can_run_view : Late, U64 -> Bool
+	can_run_view = |late, v| late.settled_upto() >= v or late.stalled > late.stall_frames
+
+	## `gate` of a replay: the step reads the answer of step `v`, as the recorded run did, and
+	## folds the events up to it. It holds until that answer is there.
+	gate_view : Late, U64 -> (Late, Late.Gate)
+	gate_view = |late, v| late.pass(v, True)
 
 	## A step held in this turn: the frame asks for an arrival turn (`on_arrival`).
 	held : Late -> Bool
@@ -635,4 +647,18 @@ expect {
 		_ => False
 	}
 	full and stale
+}
+
+# A replay reads the recorded view, not the newest answer, and holds until it is there.
+expect {
+	late = Late.new({ latency: WhenReady({ max: 2 }), max_steps: 4, stall_frames: 4 }) ?? crash "latency"
+	a = late.ask(1) ?? crash "full"
+	b = a.ask(2) ?? crash "full"
+	(early, held) = b.gate_view(1)
+	(c, _) = early.arrive(1, 200)
+	(d, _) = c.arrive(2, 200)
+	(e, got) = d.gate_view(1)
+	(_, next) = e.gate_view(2)
+	held == Hold and early.held() and !b.can_run_view(1) and d.can_run_view(2)
+		and got == Ready({ view: 1, from: 1, to: 1 }) and next == Ready({ view: 2, from: 2, to: 2 })
 }

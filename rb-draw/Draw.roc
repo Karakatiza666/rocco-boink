@@ -14,7 +14,7 @@ import rb.Store
 ## The batches are calls, not a list of closures: a call of a closure from a list costs
 ## allocations in each frame on this compiler. The GPU objects come later, from a task: until
 ## `ready` gets them, the list is empty.
-Draw :: { pen : Pen, scene : Draw.Scene, ready : Bool, first : U32 }.{
+Draw :: { pen : Pen, scene : Draw.Scene, ready : Bool, first : U32, mute : Bool }.{
 
 	## The GPU objects, by their handle ids: the target surface or texture, the sprite pipeline
 	## (`Sprites.shape`), its bind group 0 (`Sprites.entries`), the view uniform buffer (16
@@ -28,20 +28,20 @@ Draw :: { pen : Pen, scene : Draw.Scene, ready : Bool, first : U32 }.{
 	## A draw with no GPU objects yet, with room for `capacity` bytes of commands. Call it at
 	## run time (`init!`), not in a top-level constant.
 	new : U64 -> Draw
-	new = |capacity| { pen: Pen.new(Key.make({}), capacity), scene: { target: 0, pipeline: 0, group: 0, view: 0, instances: 0, cells: 1, clear: { r: 0, g: 0, b: 0, a: 1 } }, ready: False, first: 0 }
+	new = |capacity| { pen: Pen.new(Key.make({}), capacity), scene: { target: 0, pipeline: 0, group: 0, view: 0, instances: 0, cells: 1, clear: { r: 0, g: 0, b: 0, a: 1 } }, ready: False, first: 0, mute: False }
 
 	## The GPU objects are made: the next frame draws.
 	ready : Draw, Draw.Scene -> Draw
 	ready = |draw, scene| {
-		{ pen, scene: _, ready: _, first } = draw
-		{ pen, scene, ready: True, first }
+		{ pen, scene: _, ready: _, first, mute } = draw
+		{ pen, scene, ready: True, first, mute }
 	}
 
 	## A new target and its size, after a resize.
 	retarget : Draw, U64 -> Draw
 	retarget = |draw, target| {
-		{ pen, scene, ready: on, first } = draw
-		{ pen, scene: { ..scene, target }, ready: on, first }
+		{ pen, scene, ready: on, first, mute } = draw
+		{ pen, scene: { ..scene, target }, ready: on, first, mute }
 	}
 
 	## Whether `ready` was called.
@@ -51,10 +51,10 @@ Draw :: { pen : Pen, scene : Draw.Scene, ready : Bool, first : U32 }.{
 	## Start the frame's commands: the view uniform of a field of `width` by `height` pixels.
 	begin : Draw, { width : U32, height : U32 } -> Draw
 	begin = |draw, size| {
-		{ pen, scene, ready: on, first: _ } = draw
+		{ pen, scene, ready: on, first: _, mute: _ } = draw
 		key = Key.make({})
 		view = (size.width.to_f32().to_bits(), size.height.to_f32().to_bits(), scene.cells.to_f32().to_bits(), 0)
-		{ pen: if (on) pen.reset(key).write4(key, scene.view, view) else pen.reset(key), scene, ready: on, first: 0 }
+		{ pen: if (on) pen.reset(key).write4(key, scene.view, view) else pen.reset(key), scene, ready: on, first: 0, mute: False }
 	}
 
 	## One batch: each entity of `store` draws itself (`e.draw`) at its pose between the last two
@@ -62,33 +62,52 @@ Draw :: { pen : Pen, scene : Draw.Scene, ready : Bool, first : U32 }.{
 	## instance buffer. Its draw is part of the pass that `finish` writes.
 	batch : Draw, Store(e), F32, U32 -> Draw where [e.pose : e -> Store.Pose, e.draw : e, Pen, Store.Pose -> Pen]
 	batch = |draw, store, alpha, limit| {
-		{ pen, scene, ready: on, first } = draw
-		if on {
+		{ pen, scene, ready: on, first, mute } = draw
+		if on and !mute {
 			key = Key.make({})
 			opened = pen.begin_batch(key, scene.instances, first, limit)
 			drawn = store.fold_poses(alpha, opened, |p, item, at| item.draw(p, at))
-			{ pen: drawn.end_batch(key), scene, ready: on, first: first + limit }
+			{ pen: drawn.end_batch(key), scene, ready: on, first: first + limit, mute }
 		} else {
-			{ pen, scene, ready: on, first }
+			{ pen, scene, ready: on, first, mute }
 		}
 	}
 
 	## End the frame's commands: one render pass with one instanced draw per batch.
 	finish : Draw -> Draw
 	finish = |draw| {
-		{ pen, scene, ready: on, first } = draw
-		if on {
+		{ pen, scene, ready: on, first, mute } = draw
+		if on and !mute {
 			key = Key.make({})
-			{ pen: pen.pass(key, { target: scene.target, pipeline: scene.pipeline, group: scene.group, clear: scene.clear }), scene, ready: on, first }
+			{ pen: pen.pass(key, { target: scene.target, pipeline: scene.pipeline, group: scene.group, clear: scene.clear }), scene, ready: on, first, mute }
 		} else {
-			{ pen, scene, ready: on, first }
+			{ pen, scene, ready: on, first, mute }
 		}
 	}
 
+	## With `True`, draw nothing until the next `begin`: `batch` and `finish` do nothing, so the list of an
+	## arrival turn holds no render pass. Posts still go in.
+	quiet : Draw, Bool -> Draw
+	quiet = |draw, on_turn| {
+		{ pen, scene, ready: on, first, mute: _ } = draw
+		{ pen, scene, ready: on, first, mute: on_turn }
+	}
+
+	## A `Post` record for a service in the frame's commands (`Pen.post`), so a `Sim` can seal
+	## into the draw: `sim.seal(draw)`. Call it after `begin`.
+	post : Draw, U32, U64, List(U8) -> Draw
+	post = |draw, port, stamp, data| {
+		{ pen, scene, ready: on, first, mute } = draw
+		{ pen: pen.post(port, stamp, data), scene, ready: on, first, mute }
+	}
+
 	## The command list of the last frame, for `Frame.Out.commands`: the pen's own list, so the
-	## next frame writes into the same memory. Empty until `ready`.
+	## next frame writes into the same memory. Empty until `ready`, except for posts.
 	commands : Draw -> List(U8)
-	commands = |draw| if (draw.ready) draw.pen.commands(Key.make({})) else []
+	commands = |draw| {
+		list = draw.pen.commands(Key.make({}))
+		if (draw.ready or list.len() > 4) list else []
+	}
 }
 
 # ------------------------------------------------------------ tests
@@ -208,4 +227,19 @@ expect {
 	d0 = Draw.new(256).ready(test_scene).begin({ width: 8, height: 4 }).batch(dots([1]), 0, 3).finish()
 	d = d0.begin({ width: 8, height: 4 }).batch(dots([1]), 0, 3).finish()
 	words(d.commands()).drop_first(10).take_first(6) == [0x0201, 10, 15, 0, 0, 16]
+}
+
+# A post goes out before the GPU objects are there, and with no pass in an arrival turn.
+expect {
+	d = Draw.new(256).begin({ width: 8, height: 4 }).post(3, 5, [9])
+	words(d.commands()) == [1, 0x0006_0601, 3, 5, 0, 1, 9]
+}
+
+expect Draw.new(256).begin({ width: 8, height: 4 }).commands() == []
+
+# A quiet frame has its view uniform and posts, and no batch or pass until the next `begin`.
+expect {
+	d = Draw.new(256).ready(test_scene).begin({ width: 8, height: 4 }).quiet(True).batch(dots([1]), 0, 3).finish()
+	words(d.commands()) == [1, 0x0009_0201, 14, 0, 0, 16, 0x41000000, 0x40800000, 0x40800000, 0]
+		and words(d.begin({ width: 8, height: 4 }).batch(dots([1]), 0, 3).finish().commands()).len() > 20
 }

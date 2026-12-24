@@ -127,6 +127,24 @@ Game :: [].{
 	## One frame: the fixed steps that the time since the last frame owes, then the changed bits.
 	step : Game.Spec(w, i), Game.State(w, i), Game.Input(i) -> Game.State(w, i)
 	step = |spec, state, input| {
+		(next, _) = Game.step_with(spec, state, input, {}, { ready: always, before: nothing, after: nothing })
+		next
+	}
+
+	## Hooks around each fixed step, with a value `s` of the caller (an encoder, buffers).
+	## `ready`: before a step; `False` holds it and the later steps of this frame. Their time
+	## stays owed. `before`: after the start poses are kept, before the systems. `after`: after
+	## `react`, before the sweep.
+	Hooks(w, i, s) : {
+		ready : w, s -> (w, s, Bool),
+		before : w, s, Game.Ctx(i) -> (w, s),
+		after : w, s, Game.Ctx(i) -> (w, s),
+	}
+
+	## `step` with hooks around each fixed step, for physics and other engines. A held frame
+	## draws the newest state (`alpha` 1).
+	step_with : Game.Spec(w, i), Game.State(w, i), Game.Input(i), s, Game.Hooks(w, i, s) -> (Game.State(w, i), s)
+	step_with = |spec, state, input, extra, hooks| {
 		{ user, engine } = state
 		{ carry, step_ns, max_steps, acc_ns, last_ns, tick: done, steps: _, alpha: _, counts, huds, changed: _ } = engine
 		first = match carry {
@@ -138,29 +156,45 @@ Game :: [].{
 		(n, rest) = if (step_ns == 0) (0, 0) else ((acc // step_ns).min(max_steps), acc % step_ns)
 		dt = step_ns.to_f32() / 1000000000
 		var $w = user
+		var $s = extra
 		var $k = 0.U64
-		while $k < n {
-			$w = fixed_step(spec, $w, { dt, tick: done + $k + 1, input: if ($k == 0) first else input.later })
-			$k = $k + 1
+		var $on = True
+		while $on and $k < n {
+			(w1, s1, go) = (hooks.ready)($w, $s)
+			if go {
+				(w2, s2) = fixed_step(spec, w1, s1, { dt, tick: done + $k + 1, input: if ($k == 0) first else input.later }, hooks)
+				$w = w2
+				$s = s2
+				$k = $k + 1
+			} else {
+				$w = w1
+				$s = s1
+				$on = False
+			}
 		}
+		ran = $k
+		owed = rest + (n - ran) * step_ns
 		(counts2, store_bits) = count_bits(spec.stores, $w, counts)
 		(huds2, hud_bits) = hud_bits_of(spec.huds, $w, huds, spec.stores.len())
-		{
-			user: $w,
-			engine: {
-				carry: if (n == 0) Held(first) else Empty,
-				step_ns,
-				max_steps,
-				acc_ns: rest,
-				last_ns: input.now_ns,
-				tick: done + n,
-				steps: n,
-				alpha: if (step_ns == 0) 0 else rest.to_f32() / step_ns.to_f32(),
-				counts: counts2,
-				huds: huds2,
-				changed: if (n == 0) 0 else store_bits.bitwise_or(hud_bits),
+		(
+			{
+				user: $w,
+				engine: {
+					carry: if (ran == 0) Held(first) else Empty,
+					step_ns,
+					max_steps,
+					acc_ns: owed,
+					last_ns: input.now_ns,
+					tick: done + ran,
+					steps: ran,
+					alpha: if (step_ns == 0) 0 else if (ran < n) 1 else rest.to_f32() / step_ns.to_f32(),
+					counts: counts2,
+					huds: huds2,
+					changed: if (ran == 0) 0 else store_bits.bitwise_or(hud_bits),
+				},
 			},
-		}
+			$s,
+		)
 	}
 
 	## The bits of the labels that the last frame changed (`Frame.Out.changed`).
@@ -184,20 +218,30 @@ Game :: [].{
 bit : U64 -> U64
 bit = |i| (1.U64).shl_wrap(i.min(63).to_u8_wrap())
 
-fixed_step : Game.Spec(w, i), w, Game.Ctx(i) -> w
-fixed_step = |spec, user, ctx| {
+always : w, s -> (w, s, Bool)
+always = |w, s| (w, s, True)
+
+nothing : w, s, Game.Ctx(i) -> (w, s)
+nothing = |w, s, _| (w, s)
+
+fixed_step : Game.Spec(w, i), w, s, Game.Ctx(i), Game.Hooks(w, i, s) -> (w, s)
+fixed_step = |spec, user, extra, ctx, hooks| {
 	var $w = user
 	for p in spec.stores {
 		$w = (p.snap)($w)
 	}
+	(w1, s1) = (hooks.before)($w, extra, ctx)
+	$w = w1
 	for s in spec.systems {
 		$w = (s.run)($w, ctx)
 	}
 	$w = (spec.react)($w, ctx)
+	(w2, s2) = (hooks.after)($w, s1, ctx)
+	$w = w2
 	for p in spec.stores {
 		$w = (p.sweep)($w)
 	}
-	$w
+	($w, s2)
 }
 
 # Write item `i`, or append it to a list that is too short (a spec that grew).
@@ -389,4 +433,41 @@ expect {
 	g3 = Game.step(test_spec, g2, { now_ns: 1040000000, first: False, later: False })
 	p0 = g0.user.presses
 	Game.steps(g1) == 0 and g1.user.presses == p0 and g2.user.presses == p0 + 1 and g3.user.presses == p0 + 1
+}
+
+# Hooks that log their order in the steps list, and hold once `presses` is 2.
+logged : Game.Hooks(W, Bool, List(U64))
+logged = {
+	ready: |w, log| (w, log.append(1), w.presses < 2),
+	before: |w, log, c| (w, log.append(100 + c.tick)),
+	after: |w, log, c| (w, log.append(200 + c.tick)),
+}
+
+# `ready` runs before each step, `before` and `after` around it, in order.
+expect {
+	g0 = frames([1000])
+	(g, log) = Game.step_with(test_spec, g0, { now_ns: 1010000000, first: True, later: False }, [], logged)
+	log == [1, 101, 201] and Game.steps(g) == 1 and g.user.steps == [1]
+}
+
+# A held frame keeps the time of the steps it did not run, draws the newest state, and keeps
+# the press of a frame with no step.
+expect {
+	g0 = frames([1000])
+	g1 = Game.step(test_spec, g0, { now_ns: 1010000000, first: True, later: False })
+	g2 = Game.step(test_spec, g1, { now_ns: 1020000000, first: True, later: False })
+	(g3, log) = Game.step_with(test_spec, g2, { now_ns: 1045000000, first: True, later: False }, [], logged)
+	g4 = Game.step(test_spec, g3, { now_ns: 1045000001, first: False, later: False })
+	log == [1] and Game.steps(g3) == 0 and Game.alpha(g3) == 1 and Game.tick(g3) == 2 and Game.changed(g3) == 0
+		and Game.steps(g4) == 2 and Game.tick(g4) == 4 and g4.user.presses == 3
+}
+
+# A hold after the first step of a frame.
+expect {
+	once : Game.Hooks(W, Bool, U64)
+	once = { ready: |w, n| (w, n + 1, n == 0), before: |w, n, _| (w, n), after: |w, n, _| (w, n) }
+	g0 = frames([1000])
+	(g, asked) = Game.step_with(test_spec, g0, { now_ns: 1025000000, first: True, later: False }, 0, once)
+	g2 = Game.step(test_spec, g, { now_ns: 1025000000, first: False, later: False })
+	asked == 2 and Game.steps(g) == 1 and Game.alpha(g) == 1 and Game.steps(g2) == 1 and Game.alpha(g2) == 0.5
 }

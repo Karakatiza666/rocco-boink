@@ -12,8 +12,8 @@ MUTANTS["rb-core"] = [
     ("Fixed: too few areas", "Late.roc", "base = lag.to_u64() + 2 + max_steps.to_u64()", "base = lag.to_u64() + max_steps.to_u64()"),
     ("WhenReady: the areas of Fixed", "Late.roc", "if (ring > base) ring else base", "base"),
     ("Fixed: one step less than k", "Late.roc", "if (m > lag) m - lag else 0", "if (m + 1 > lag) m + 1 - lag else 0"),
-    ("Fixed: reads the newest answer", "Late.roc", "Fixed(_) => if (need > late.done) need else late.done", "Fixed(_) => settled"),
-    ("WhenReady: reads the oldest allowed answer", "Late.roc", "WhenReady(_) => settled", "WhenReady(_) => if (need > late.done) need else late.done"),
+    ("Fixed: reads the newest answer", "Late.roc", "to = if (!exact) settled else if (need > late.done) need else late.done", "to = settled"),
+    ("WhenReady: reads the oldest allowed answer", "Late.roc", "to = if (!exact) settled else", "to = if (Bool.False) settled else"),
     ("the events of skipped steps are not folded", "Late.roc", "from = late.done + 1\n", "from = settled\n"),
     ("events are folded again", "Late.roc", "done: to, view: $view, waiting: 0", "done: late.done, view: $view, waiting: 0"),
     ("a newer answer passes a pending older one", "Late.roc", "== pending {\n\t\t\t\t$open = False", "== pending {\n\t\t\t\t$s = next"),
@@ -208,7 +208,8 @@ MUTANTS["rb-phys"] = [
     ("live ignores the generation", "Bodies.roc", "e.gen == body.gen() and e.died == 0", "e.died == 0"),
     ("the free ring does not go round", "Bodies.roc", "head2 = if (reuse) (head + 1) % cap else head", "head2 = head"),
     ("an older step replaces a newer row", "Ring.roc", "old.step > h.step or (", "("),
-    ("an older epoch replaces a newer one", "Ring.roc", "old.epoch > h.epoch", "Bool.False"),
+    ("an older epoch replaces a newer one", "Ring.roc", "old.epoch >= h.epoch", "Bool.False"),
+    ("a second take writes the rows again", "Ring.roc", "old.epoch >= h.epoch", "old.epoch > h.epoch"),
     ("events above the capacity are kept", "Ring.roc", "ne = h.events.to_u64().min(event_cap)", "ne = h.events.to_u64()"),
     ("event kinds swapped", "Ring.roc", "if kind == 1 {", "if kind == 2 {"),
     ("admission skipped", "Sim.roc", "Phys.admit(wanted, able)?\n", ""),
@@ -452,12 +453,12 @@ MUTANTS["rb-core"] += [
     ("a store that emptied keeps its bit clear", "Game.roc", "if c > 0 or c != ($counts.get($i) ?? 0) {", "if c > 0 {"),
     ("HUD bits start at label 0", "Game.roc", "$bits = $bits.bitwise_or(bit(first + $i))", "$bits = $bits.bitwise_or(bit($i))"),
     ("a HUD number that did not change sets its bit", "Game.roc", "if v != ($last.get($i) ?? 0) {", "if True {"),
-    ("a frame with no step reports its bits", "Game.roc", "changed: if (n == 0) 0 else store_bits.bitwise_or(hud_bits),", "changed: store_bits.bitwise_or(hud_bits),"),
+    ("a frame with no step reports its bits", "Game.roc", "changed: if (ran == 0) 0 else store_bits.bitwise_or(hud_bits),", "changed: store_bits.bitwise_or(hud_bits),"),
     ("label 63 is bit 62", "Game.roc", "bit = |i| (1.U64).shl_wrap(i.min(63).to_u8_wrap())", "bit = |i| (1.U64).shl_wrap(i.min(62).to_u8_wrap())"),
     ("labels drop the prefix", "Game.roc", "spec.stores.map(|p| \"user.${p.name}\")", "spec.stores.map(|p| p.name)"),
-    ("the input of a frame with no step is lost", "Game.roc", "carry: if (n == 0) Held(first) else Empty,", "carry: Empty,"),
+    ("the input of a frame with no step is lost", "Game.roc", "carry: if (ran == 0) Held(first) else Empty,", "carry: Empty,"),
     ("the kept input is not joined", "Game.roc", "Held(kept) => (spec.merge)(kept, input.first)", "Held(_) => input.first"),
-    ("alpha is 0", "Game.roc", "alpha: if (step_ns == 0) 0 else rest.to_f32() / step_ns.to_f32(),", "alpha: 0,"),
+    ("alpha is 0", "Game.roc", "alpha: if (step_ns == 0) 0 else if (ran < n) 1 else rest.to_f32() / step_ns.to_f32(),", "alpha: 0,"),
 ]
 
 MUTANTS["rb-draw"] = [
@@ -481,11 +482,11 @@ MUTANTS["rb-draw"] = [
     ("patch skips the high byte", "Pen.roc", "\tb2.set(at + 3, w.shr_zf_wrap(24).to_u8_wrap()) ?? []", "\tb2"),
     # Draw.roc
     ("instance_bytes in words", "Draw.roc", "instance_bytes = |limits| 16 * limits", "instance_bytes = |limits| 4 * limits"),
-    ("batches overlap", "Draw.roc", "first: first + limit }", "first }"),
-    ("begin does not restart the batches", "Draw.roc", "ready: on, first: _ } = draw\n\t\tkey = Key.make({})\n\t\tview = (size.width.to_f32().to_bits(), size.height.to_f32().to_bits(), scene.cells.to_f32().to_bits(), 0)\n\t\t{ pen: if (on) pen.reset(key).write4(key, scene.view, view) else pen.reset(key), scene, ready: on, first: 0 }", "ready: on, first } = draw\n\t\tkey = Key.make({})\n\t\tview = (size.width.to_f32().to_bits(), size.height.to_f32().to_bits(), scene.cells.to_f32().to_bits(), 0)\n\t\t{ pen: if (on) pen.reset(key).write4(key, scene.view, view) else pen.reset(key), scene, ready: on, first }"),
+    ("batches overlap", "Draw.roc", "first: first + limit, mute }", "first, mute }"),
+    ("begin does not restart the batches", "Draw.roc", "ready: on, first: _, mute: _ } = draw\n\t\tkey = Key.make({})\n\t\tview = (size.width.to_f32().to_bits(), size.height.to_f32().to_bits(), scene.cells.to_f32().to_bits(), 0)\n\t\t{ pen: if (on) pen.reset(key).write4(key, scene.view, view) else pen.reset(key), scene, ready: on, first: 0, mute: False }", "ready: on, first, mute: _ } = draw\n\t\tkey = Key.make({})\n\t\tview = (size.width.to_f32().to_bits(), size.height.to_f32().to_bits(), scene.cells.to_f32().to_bits(), 0)\n\t\t{ pen: if (on) pen.reset(key).write4(key, scene.view, view) else pen.reset(key), scene, ready: on, first, mute: False }"),
     ("the view gets the height twice", "Draw.roc", "view = (size.width.to_f32().to_bits(), size.height", "view = (size.height.to_f32().to_bits(), size.height"),
-    ("commands before ready", "Draw.roc", "commands = |draw| if (draw.ready) draw.pen.commands(Key.make({})) else []", "commands = |draw| draw.pen.commands(Key.make({}))"),
-    ("retarget keeps the old target", "Draw.roc", "scene: { ..scene, target }, ready: on, first }", "scene, ready: on, first }"),
+    ("commands before ready", "Draw.roc", "if (draw.ready or list.len() > 4) list else []", "list"),
+    ("retarget keeps the old target", "Draw.roc", "scene: { ..scene, target }, ready: on, first, mute }", "scene, ready: on, first, mute }"),
     # Sprites.roc
     ("atlas cells wrong", "Sprites.roc", "cell = $x // px", "cell = $x % px"),
     ("atlas byte order", "Sprites.roc", "$bytes.append(c.to_u8_wrap()).append(c.shr_zf_wrap(8)", "$bytes.append(c.shr_zf_wrap(8).to_u8_wrap()).append(c.shr_zf_wrap(8)"),
@@ -741,6 +742,79 @@ MUTANTS["rb-phys-conformance"] = [
     ("Auto drops the inline answers", "../rb-phys-auto/Auto.roc", "Inline.take(i, mail, acc, |s, arrival, bytes| f(s, arrival, Src.bytes(bytes)))", "Inline.take(i, mail, acc, |s, _, _| s)"),
 ]
 
+MUTANTS["rb-core"] += [
+    # Game.step_with
+    ("a step that is not ready runs", "Game.roc", "if go {", "if Bool.True {"),
+    ("the time of a held step is dropped", "Game.roc", "owed = rest + (n - ran) * step_ns", "owed = rest"),
+    ("a held frame interpolates", "Game.roc", "else if (ran < n) 1 else", "else if (Bool.False) 1 else"),
+    ("a press of a held frame is lost", "Game.roc", "carry: if (ran == 0) Held(first) else Empty", "carry: if (n == 0) Held(first) else Empty"),
+    ("a held frame sets changed bits", "Game.roc", "changed: if (ran == 0) 0", "changed: if (n == 0) 0"),
+    ("the before hook is dropped", "Game.roc", "(w1, s1) = (hooks.before)($w, extra, ctx)", "(w1, s1) = ($w, extra)"),
+    ("the after hook is dropped", "Game.roc", "(w2, s2) = (hooks.after)($w, s1, ctx)", "(w2, s2) = ($w, s1)"),
+    # Late.gate_view
+    ("a replay reads the newest view", "Late.roc", "late.pass(v, True)", "late.pass(v, False)"),
+    ("can_run_view ignores a pending answer", "Late.roc", "late.settled_upto() >= v or", "Bool.True or"),
+]
+
+MUTANTS["rb-phys"] += [
+    ("can_run_view ignores the view", "Sim.roc", "s.seen.late.can_run_view(v)", "s.seen.late.can_run(s.build.step)"),
+    ("gate_view is the gate of the step", "Sim.roc", "late.gate_view(v)", "late.gate(build.step)"),
+    ("shape of a removed body", "Sim.roc", "Ok(entry.shape)\n", "Ok(Sphere({ r: 0.0 }))\n"),
+]
+
+MUTANTS["rb-draw"] += [
+    ("post without its stamp", "Pen.roc", "|> word(stamp.to_u32_wrap()) |> word(stamp.shr_zf_wrap(32).to_u32_wrap())", "|> word(0) |> word(0)"),
+    ("post not padded", "Pen.roc", "while $out.len() % 4 != 0 {", "while Bool.False {"),
+    ("post: long form too early", "Pen.roc", "if (n <= 65535) bytes |> word(0x0601", "if (n < 65535) bytes |> word(0x0601"),
+    ("a post before ready is dropped", "Draw.roc", "if (draw.ready or list.len() > 4) list else []", "if (draw.ready) list else []"),
+    ("an empty list before ready is sent", "Draw.roc", "list.len() > 4", "list.len() > 0"),
+    ("a quiet frame draws its batches", "Draw.roc", "if on and !mute {\n\t\t\tkey = Key.make({})\n\t\t\topened", "if on {\n\t\t\tkey = Key.make({})\n\t\t\topened"),
+    ("a quiet frame has a pass", "Draw.roc", "if on and !mute {\n\t\t\tkey = Key.make({})\n\t\t\t{ pen: pen.pass", "if on {\n\t\t\tkey = Key.make({})\n\t\t\t{ pen: pen.pass"),
+    ("quiet stays after begin", "Draw.roc", "ready: on, first: 0, mute: False }", "ready: on, first: 0, mute: True }"),
+]
+
+MUTANTS["rb-game"] = [
+    # Loop.roc
+    ("no turn of the worlds", "Loop.roc", "(physics.turn)(user, turn, mail)", "user"),
+    ("contacts skip the first", "Loop.roc", "ctx, found, 0)\n\t(w3, { physics, mail, draw, contacts", "ctx, found, 1)\n\t(w3, { physics, mail, draw, contacts"),
+    ("no react_contacts", "Loop.roc", "react_all(w2, physics.react_contacts, ctx, found, 0)", "w2"),
+    ("no react_fx", "Loop.roc", "react_all(w2, physics.react_fx, ctx, found, 0)", "w2"),
+    ("the contacts buffer is not cleared", "Loop.roc", "contacts.clear()", "contacts"),
+    ("the effects buffer is not cleared", "Loop.roc", "effects.clear()", "effects"),
+    ("ready is ignored", "Loop.roc", "(w2, x, go)", "(w2, x, Bool.True)"),
+    ("held is never asked", "Loop.roc", "held = (physics.held)(next.user)", "held = Bool.False"),
+    ("an arrival turn draws", "Loop.roc", "drawn.quiet(turn != Vsync)", "drawn.quiet(Bool.False)"),
+    ("no arrival turn is asked", "Loop.roc", "on_arrival: state.held,", "on_arrival: Bool.False,"),
+    # Link.roc
+    ("turn takes nothing", "Link.roc", "|sim, kind, mail| sim.turn(kind).take(mail)", "|sim, kind, _mail| sim.turn(kind)"),
+    ("a world that cannot run is not gated", "Link.roc", "(held, _) = sim.gate()\n\t\t\t(held, False)", "(sim, False)"),
+    ("gate gathers no events", "Link.roc", "(gated, gathered(gated, events), lost(got))\n\t}\n\n\t## `gate` with", "(gated, events, lost(got))\n\t}\n\n\t## `gate` with"),
+    ("a lost result is not told", "Link.roc", "Lost(_) => True", "Lost(_) => False"),
+    ("the note has the wrong view", "Link.roc", "note.push(gated.view_step(), dropped)", "note.push(0, dropped)"),
+    ("a replay ignores the note in ready", "Link.roc", "match note.view_at(sim.now()) {\n\t\t\tFree => Link.ready(sim)", "match Free {\n\t\t\tFree => Link.ready(sim)"),
+    ("a replay gates the newest view", "Link.roc", "At(v) => sim.gate_view(v)", "At(_) => sim.gate()"),
+    ("seal does not take again", "Link.roc", "(sealed.take(mail), out)", "(sealed, out)"),
+    ("a held cosmetic world seals", "Link.roc", "if got == Hold {", "if Bool.False {"),
+    ("follow moves nothing", "Link.roc", "Ok(pose) => item.follow(pose)", "Ok(_) => item"),
+    # Mirror.roc
+    ("a proxy is not placed", "Mirror.roc", "guest: guest.drive(old.guest, Place(pose))", "guest"),
+    ("a proxy is not seen", "Mirror.roc", "{ ..old, seen: now }", "old"),
+    ("no sweep", "Mirror.roc", "if l.on and l.seen != now {", "if Bool.False {"),
+    ("a swept proxy stays in the guest", "Mirror.roc", "guest: guest.remove(l.guest)", "guest"),
+    ("a reused slot keeps the old proxy", "Mirror.roc", "if old.on and old.gen == body.gen() {", "if old.on {"),
+    ("the old proxy of a slot is not removed", "Mirror.roc", "cleared = if (old.on) guest.remove(old.guest) else guest", "cleared = guest"),
+    ("take is ignored", "Mirror.roc", "if (rule.take)(body, shape) {", "if Bool.True {"),
+    ("a proxy of a full world counts", "Mirror.roc", "Err(_) => { links: links.set(i, empty) ?? [], guest: added, count: had, now }", "Err(_) => { links: links.set(i, empty) ?? [], guest: added, count: had + 1, now }"),
+    ("proxy of an old generation", "Mirror.roc", "if (l.on and l.gen == home.gen()) Ok(l.guest)", "if (l.on) Ok(l.guest)"),
+    ("circles keep the old ones", "Mirror.roc", "fx.clear_mirrors(),\n", "fx,\n"),
+    ("circles skip none", "Mirror.roc", "Err(Skip) => acc\n", "Err(Skip) => acc.mirror(home, body, 0)\n"),
+    ("any body is a proxy", "Mirror.roc", "found or (l.on and l.guest == body)", "found or l.on"),
+    # Replay.roc
+    ("a lost step is forced", "Replay.roc", "if (lost or view >= step", "if (view >= step"),
+    ("lags of 3 are dropped", "Replay.roc", "step - view > 3", "step - view > 2"),
+    ("one bit a step", "Replay.roc", "((noted_steps % 32) * 2)", "(noted_steps % 32)"),
+    ("the note reads lag 0 as a view", "Replay.roc", "if (lag == 0) Free else At(step - lag)", "At(step - lag)"),
+]
 
 def run(root, roc, package, mutant):
     name, file, old, new = mutant

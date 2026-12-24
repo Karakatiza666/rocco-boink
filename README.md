@@ -18,7 +18,7 @@ compiler named in `.roc-version`.
 | `rb-sound` | speakers paired by id, gain and pan from a listener |
 | `rb-assets` | asset packs, one load task per pack, handles |
 | `rb-input` | input actions for keys, mouse buttons and mouse motion (`Mapper`, `Actions`), bindings in contexts with priorities, modifiers and triggers (`Source`), rebinding with conflicts and saved text (`Rebind`) |
-| `rb-game` | the glue to the roc-boink frame loop |
+| `rb-game` | the glue to the roc-boink frame loop: the fixed steps with the physics frame order (`Loop`, `Link`), mirrors of bodies in another world (`Mirror`) and the replay note of `WhenReady` worlds (`Replay`) |
 | `rb-gpu` | GPU stores of streams, compute graphs walked into a command list, their checks, answers through `Late`, and a CPU executor of every graph |
 | `rb-gpu-prims` | GPU primitives for graphs of `rb-gpu`, each with a WGSL kernel and a Roc twin: reduce, exclusive sum, compaction of event records into an event stream, uniform grid build, bitonic sort, stable radix sort |
 | `rb-phys-gpu` | the GPU backend of `rb-phys`: a 2D world of circles and boxes on a uniform grid, with a Jacobi contact solve, one contact event per body and step, ray and overlap asks, and results at fixed offsets; each WGSL kernel has a Roc twin, so the same world runs on the CPU executor |
@@ -30,7 +30,7 @@ compiler named in `.roc-version`.
 
 Each folder holds one package. Its `main.roc` is the entry point. Packages that are not yet
 written hold only a placeholder. `examples/rocks` is the first game (its README says how to run
-it). `examples/sparks` shows `rb-particles`.
+it). `examples/sparks` shows `rb-particles`; `examples/pile` is a game with physics.
 
 ## Checks
 

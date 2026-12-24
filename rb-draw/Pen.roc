@@ -134,6 +134,26 @@ Pen :: { bytes : List(U8), open : U64, count : U32, limit : U32, batches : List(
 		{ bytes: $out |> word(0x0102 + 65536), open, count, limit, batches }
 	}
 
+	## `Post` (0x0601): the bytes for the service of port `port`, with the number `stamp`. A
+	## physics world in a Worker uses it (`Sim.seal`).
+	post : Pen, U32, U64, List(U8) -> Pen
+	post = |pen, port, stamp, data| {
+		{ bytes, open, count, limit, batches } = pen
+		len = data.len()
+		n = 5 + (len + 3) // 4
+		head = if (n <= 65535) bytes |> word(0x0601 + 65536 * n.to_u32_wrap()) else bytes |> word(0x0601) |> word((n + 1).to_u32_wrap())
+		var $out = head |> word(port) |> word(stamp.to_u32_wrap()) |> word(stamp.shr_zf_wrap(32).to_u32_wrap()) |> word(len.to_u32_wrap())
+		var $i = 0.U64
+		while $i < len {
+			$out = $out.append(data.get($i) ?? 0)
+			$i = $i + 1
+		}
+		while $out.len() % 4 != 0 {
+			$out = $out.append(0)
+		}
+		{ bytes: $out, open, count, limit, batches }
+	}
+
 	## Engine: the command list, for `Frame.Out.commands`.
 	commands : Pen, Key -> List(U8)
 	commands = |pen, _key| pen.bytes
@@ -248,3 +268,19 @@ expect {
 }
 
 expect patch([9, 9, 9, 9, 9], 1, 0x01020304) == [9, 4, 3, 2, 1]
+
+# The words of core's `Encoder.post`: header, port, stamp, byte count, the bytes, padded.
+expect words(Pen.new(k, 64).post(7, 0x1_0000_0002, [1, 2, 3, 4, 5]).commands(k)) == [1, 0x0007_0601, 7, 2, 1, 5, 0x04030201, 5]
+
+expect words(Pen.new(k, 64).post(7, 1, []).commands(k)) == [1, 0x0005_0601, 7, 1, 0, 0]
+
+# The long form past 65535 words.
+expect {
+	big = Pen.new(k, 64).post(1, 1, List.repeat(0, 262124)).commands(k)
+	words(big.sublist({ start: 4, len: 8 })) == [0x0601, 65537]
+}
+
+expect {
+	short = Pen.new(k, 64).post(1, 1, List.repeat(0, 262120)).commands(k)
+	words(short.sublist({ start: 4, len: 4 })) == [0xFFFF_0601]
+}

@@ -296,11 +296,41 @@ Sim(b) :: {
 		{ world, build, seen } = s
 		{ late, ring, asked, view, from, done, snapshot: stored } = seen
 		(late2, got) = late.gate(build.step)
+		Sim.gated(world, build, { late: late2, ring, asked, view, from, done, snapshot: stored }, got)
+	}
+
+	# The views of a gate's answer.
+	gated : Sim.World(b), Sim.Build, Sim.Seen, Late.Gate -> (Sim(b), Sim.Gate)
+	gated = |world, build, seen, got| {
+		{ late: late2, ring, asked, view, from, done, snapshot: stored } = seen
 		match got {
 			Ready(r) => ({ world, build, seen: { late: late2, ring, asked, view: r.view, from: r.from, done: r.to, snapshot: stored } }, Ready(r.view))
 			Lost(r) => ({ world, build, seen: { late: late2, ring, asked, view: r.view, from: r.from, done: r.to, snapshot: stored } }, Lost({ step: r.step, view: r.view }))
 			Hold => ({ world, build, seen: { late: late2, ring, asked, view, from, done, snapshot: stored } }, Hold)
 		}
+	}
+
+	## True when `gate_view(v)` does not hold.
+	can_run_view : Sim(b), U64 -> Bool
+	can_run_view = |s, v| s.seen.late.can_run_view(v)
+
+	## `gate` of a replay: the step reads result `v`, as the recorded run did (`Late.gate_view`).
+	gate_view : Sim(b), U64 -> (Sim(b), Sim.Gate)
+	gate_view = |s, v| {
+		{ world, build, seen } = s
+		{ late, ring, asked, view, from, done, snapshot: stored } = seen
+		(late2, got) = late.gate_view(v)
+		Sim.gated(world, build, { late: late2, ring, asked, view, from, done, snapshot: stored }, got)
+	}
+
+	## The shape of a body, as `add` got it.
+	shape : Sim(b), Phys.Body -> Try(Phys.Shape, [Gone])
+	shape = |s, body| {
+		if !s.build.bodies.live(body) {
+			return Err(Gone)
+		}
+		entry = s.build.bodies.entry(body.slot()).map_err(|_| Gone)?
+		Ok(entry.shape)
 	}
 
 	## A step held in this turn: the frame asks for an arrival turn (`on_arrival`).
@@ -864,3 +894,16 @@ hit_of = |got|
 		Ok(Hit(h)) => Ok((h.body, h.z))
 		_ => Err(NoHit)
 	}
+
+# A replay forces the view of a step; `shape` reads what `add` got.
+expect {
+	(s0, a) = spawn(new_sim({ ..cfg, latency: WhenReady({ max: 2 }) }), ball)
+	(s1, _) = s0.seal([])
+	(s2, _) = s1.turn(Vsync).take(Nothing).gate()
+	(s3, pen) = s2.seal([])
+	held = s3.turn(Vsync).take(Nothing).gate_view(2)
+	(s4, got) = s3.turn(Vsync).take(All).gate_view(1)
+	answered = s3.turn(Vsync).take(All)
+	held.1 == Hold and !s3.can_run_view(2) and answered.can_run_view(2) and !answered.can_run_view(3) and answered.can_run() and got == Ready(1) and s4.view_step() == 1
+		and s4.shape(a) == Ok(Sphere({ r: 1.0 })) and s4.remove(a).shape(a) == Err(Gone) and pen.len() == 1
+}

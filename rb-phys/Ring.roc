@@ -40,14 +40,14 @@ Ring :: {
 	holds = |ring, step| ring.row(step).is_ok()
 
 	## Copy the result at byte `at` of `src` into its row. `Stale`: the row holds a later
-	## step, or this step of a later epoch. Records above the capacities are left out.
+	## step, or this step of this epoch (a second take of one mail) or a later one. Records above the capacities are left out.
 	write : Ring, src, U64, Wire.Head -> (Ring, [Written, Stale]) where [src.u32_at : src, U64 -> U32]
 	write = |ring, src, at, h| {
 		{ rows, pose_cap, event_cap, ask_cap, pose_words, row_words, words, heads } = ring
 		index = h.step % rows
 		stale =
 			match heads.get(index) {
-				Ok(old) => old.step > h.step or (old.step == h.step and old.epoch > h.epoch)
+				Ok(old) => old.step > h.step or (old.step == h.step and old.epoch >= h.epoch)
 				Err(_) => True
 			}
 		if stale {
@@ -246,7 +246,8 @@ expect filled.answer(6, 10) == Err(Gone)
 expect !filled.holds(2) and !filled.holds(10) and !Ring.new(4, small).holds(0)
 expect store(filled, 2, 9, 0.0).1 == Stale
 expect store(filled, 6, 0, 0.0).1 == Stale
-expect store(filled, 6, 1, 20.0).0.pose(6, 1) == Ok(posed(20.0))
+# The same step of the same epoch again (a second take of one mail) writes nothing.
+expect store(filled, 6, 1, 20.0).1 == Stale and store(filled, 6, 1, 20.0).0.pose(6, 1) == Ok(posed(10.0))
 expect store(filled, 6, 2, 30.0).0.pose(6, 1) == Ok(posed(30.0))
 expect store(filled, 10, 0, 40.0).0.pose(10, 1) == Ok(posed(40.0)) and !store(filled, 10, 0, 40.0).0.holds(6)
 
