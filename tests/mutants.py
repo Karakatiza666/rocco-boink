@@ -398,6 +398,10 @@ MUTANTS["rb-phys-cpu"] = [
     # Inline.roc
     ("Inline results are lost", "Inline.roc", "arrivals.append({ stamp: step, status: 200, at: start,", "arrivals.append({ stamp: step, status: 11, at: start,"),
     ("Inline results all at 0", "Inline.roc", "arrivals.append({ stamp: step, status: 200, at: start,", "arrivals.append({ stamp: step, status: 200, at: 0,"),
+    # Golden.roc: the golden hashes of the small scene
+    ("golden: one solver pass less", "CpuWorld.roc", "passes = 8", "passes = 7"),
+    ("golden: more push back", "CpuWorld.roc", "push_back = 0.2", "push_back = 0.25"),
+    ("golden: higher hills", "Golden.roc", "Math.cos(iz * 0.7) * 0.35", "Math.cos(iz * 0.7) * 0.36"),
 ]
 
 

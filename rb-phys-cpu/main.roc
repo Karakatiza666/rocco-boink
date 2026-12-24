@@ -2,7 +2,7 @@
 ## thread (`Inline`). The world reads batches and writes results in the wire format of
 ## `rb-phys`, so the same `run` serves a Worker service and a server.
 package
-	[CpuWorld, Inline, Mesh]
+	[CpuWorld, Golden, Inline, Mesh]
 	{
 		core: "../rb-core/main.roc",
 		math: "../rocco-math/main.roc",

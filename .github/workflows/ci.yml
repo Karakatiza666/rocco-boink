@@ -9,6 +9,8 @@ permissions:
   contents: read
 env:
   NAGA_VERSION: 30.0.2
+  ZIG_VERSION: 0.17.0
+  ZIG_SHA256: 1cbe9df9f27e6b78d14ccbca43b6703a404ef79ef1c463de901d7f088d4e2026
 jobs:
   packages:
     runs-on: ubuntu-latest
@@ -21,7 +23,7 @@ jobs:
           pin=$(cat .roc-version)
           nightly=${pin#nightly-}
           test -n "$nightly"
-          for f in */main.roc; do
+          for f in */main.roc tests/determinism/platform/main.roc tests/determinism/app.roc; do
             grep -qF "roc: \"$pin\"" "$f" || { echo "$f does not pin $pin" >&2; exit 1; }
           done
           mkdir -p .tmp/roc tools/roc
@@ -41,6 +43,16 @@ jobs:
           done
       - name: Each mutant fails a test
         run: python3 -I tests/mutants.py --roc tools/roc/roc
+      - name: Fetch Zig
+        run: |
+          set -euo pipefail
+          curl -sSfL -o .tmp/zig.tar.xz "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz"
+          echo "$ZIG_SHA256  .tmp/zig.tar.xz" | sha256sum -c -
+          mkdir -p .tmp/zig
+          tar -xJf .tmp/zig.tar.xz -C .tmp/zig --strip-components=1
+      # arm64 is the same command on an ubuntu-24.04-arm runner (with the aarch64 Roc and Zig).
+      - name: CPU physics gives the golden words on x86_64 and wasm32
+        run: ZIG="$PWD/.tmp/zig/zig" timeout 590 tests/determinism/run.sh x64 wasm32
   naga:
     runs-on: ubuntu-latest
     timeout-minutes: 30
