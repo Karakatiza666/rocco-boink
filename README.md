@@ -10,7 +10,7 @@ compiler named in `.roc-version`.
 | Package | Contents |
 | --- | --- |
 | `rb-core` | entity stores, the game spec, the latency rules (`Late`) |
-| `rocco-math` | vectors, quaternions, cameras and fixed-order math, from rocco |
+| `rocco-math` | vectors, quaternions, poses, and `sin`, `cos`, `atan2`, `sqrt` with the same bits on every target |
 | `rb-draw` | the draw encoder, sprite batches, text runs, meshes |
 | `rb-phys` | shapes, a uniform grid, overlap and ray queries one step late, contacts |
 | `rb-sound` | speakers paired by id, gain and pan from a listener |
@@ -27,6 +27,6 @@ written hold only a placeholder.
 ## Checks
 
 CI runs `roc check` and `roc test` of each package on the Roc nightly in `.roc-version`,
-`tests/mutants.py` (each listed edit of a package must fail a test), and `naga` on every
-committed `.wgsl` file. The license is in `LICENSE`. Code from rocco is listed
+`python3 -I tests/mutants.py` (each listed edit of a package must fail a test), and `naga` on
+every committed `.wgsl` file. The license is in `LICENSE`. Code from rocco is listed
 in `NOTICE`.
