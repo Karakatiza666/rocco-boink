@@ -9,9 +9,9 @@ compiler named in `.roc-version`.
 
 | Package | Contents |
 | --- | --- |
-| `rb-core` | entity stores, the game spec, the latency rules (`Late`) |
+| `rb-core` | entity stores (`Store`), the fixed-step game spec (`Game`), the latency rules (`Late`) |
 | `rocco-math` | vectors, quaternions, poses, and `sin`, `cos`, `atan2`, `sqrt` with the same bits on every target |
-| `rb-draw` | the draw encoder, sprite batches, text runs, meshes |
+| `rb-draw` | the draw encoder (`Pen`), sprite batches (`Draw`), the sprite pipeline (`Sprites`) |
 | `rb-phys` | one physics API for every backend: `Sim`, the wire format, admission, queries against kept views, snapshots, the state hash (no backend) |
 | `rb-phys-cpu` | the CPU backend of `rb-phys`: a 3D world of spheres, boxes, capsules and static meshes, with characters, bullets, history, corrections, the `Inline` backend and the `Golden` scene with its state hashes |
 | `rb-phys-worker` | the default backend of `rb-phys`: `Port`, which runs the CPU world in a Worker service, and `Service`, the code of that service |
@@ -25,13 +25,17 @@ compiler named in `.roc-version`.
 | `rb-lint` | optional build-time checks of systems |
 
 Each folder holds one package. Its `main.roc` is the entry point. Packages that are not yet
-written hold only a placeholder.
+written hold only a placeholder. `examples/rocks` is the first game (its README says how to run
+it).
 
 ## Checks
 
 CI runs `roc check` and `roc test` of each package on the Roc nightly in `.roc-version`,
-`python3 -I tests/mutants.py` (each listed edit of a package must fail a test), and `naga` on
-every committed `.wgsl` file.
+`python3 -I tests/mutants.py` (each listed edit of a package must fail a test),
+`python3 -I tests/p5/run.py` (a user package cannot call the engine methods of `Pen`), and
+`naga` on every committed `.wgsl` file. `tests/b0/run.sh` (the pass criteria of
+`examples/rocks`) needs a roc-boink checkout with its web hosts built, so it runs only where one
+is at hand.
 
 `tests/determinism/run.sh [x64] [arm64] [wasm32]` checks that the CPU world gives the same bits on
 x86_64, aarch64 and wasm32: it builds one scene program for each target and compares the state hash

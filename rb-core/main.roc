@@ -1,7 +1,8 @@
 ## rb-core: entity stores, the game spec and the latency rules of rocco-boink.
-## `Late`: the latency rules for answers that come later. The stores arrive with row RB1.
+## `Store`: entities of one type, updated in place. `Game`: the fixed-step game spec.
+## `Late`: the latency rules for answers that come later.
 package
-	[Core, Late]
+	[Game, Late, Store]
 	{
 		roc: "nightly-2026-12-16-0107675",
 	}

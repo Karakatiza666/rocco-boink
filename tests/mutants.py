@@ -421,6 +421,78 @@ MUTANTS["rb-phys-worker"] = [
     ("the start bytes hold no mesh", "Service.roc", "else Mesh.encode(meshes)", "else []"),
 ]
 
+MUTANTS["rb-core"] += [
+    # Store.roc
+    ("each skips the last entity", "Store.roc", "\t\twhile $i < n {\n\t\t\t$items = $items.update($i, g) ?? []", "\t\twhile $i + 1 < n {\n\t\t\t$items = $items.update($i, g) ?? []"),
+    ("snapshot keeps the old pose", "Store.roc", "$prev = $prev.set($i, pose) ?? []", "$prev = $prev"),
+    ("sweep keeps the dead", "Store.roc", "Ok(item) => !item.alive()", "Ok(item) => !item.alive() and False"),
+    ("sweep skips index 0", "Store.roc", "\twhile $i > 0 {\n\t\t\t$i = $i - 1", "\twhile $i > 1 {\n\t\t\t$i = $i - 1"),
+    ("remove takes the last, not the dead", "Store.roc", "items: pop(items.swap(i, last) ?? []),", "items: pop(items),"),
+    ("remove leaves the start pose of the dead", "Store.roc", "prev: pop(prev.swap(i, last) ?? []),", "prev: pop(prev),"),
+    ("the moved entity keeps its old dense index", "Store.roc", "dense_of: dense_of.set(moved.to_u64(), i.to_u32_wrap()) ?? [],", "dense_of,"),
+    ("a removed slot keeps its generation", "Store.roc", "gens: gens.update(slot.to_u64(), |g| g + 1) ?? [],", "gens,"),
+    ("a freed slot is not used again", "Store.roc", "\t\tfree: free.append(slot),", "\t\tfree,"),
+    ("spawn gives a reused slot generation 0", "Store.roc", "\t\t\t\t\t{ slot, gen },", "\t\t\t\t\t{ slot, gen: 0 },"),
+    ("get ignores the generation", "Store.roc", "if (s.gens.get(slot) ?? 0) == id.gen and slot < s.gens.len() {", "if slot < s.gens.len() {"),
+    ("get of a slot past the end", "Store.roc", "if (s.gens.get(slot) ?? 0) == id.gen and slot < s.gens.len() {", "if (s.gens.get(slot) ?? 0) == id.gen {"),
+    ("the draw pose is now, not between", "Store.roc", "mix = |a, b, t| a + (b - a) * t", "mix = |_a, b, _t| b"),
+    ("pop clears a list of two", "Store.roc", "pop = |l| if (l.len() <= 1) l.clear() else l.drop_last(1)", "pop = |l| if (l.len() <= 2) l.clear() else l.drop_last(1)"),
+    ("a hatch of another length keeps the ids", "Store.roc", "\t\tif after.len() == n {", "\t\tif True {"),
+    ("rebuild keeps the old generations", "Store.roc", "$gens = $gens.append((old_gens.get($k) ?? 0) + 1)", "$gens = $gens.append(old_gens.get($k) ?? 0)"),
+    # Game.roc
+    ("the clock ignores max_steps", "Game.roc", "((acc // step_ns).min(max_steps), acc % step_ns)", "(acc // step_ns, acc % step_ns)"),
+    ("the clock keeps no rest", "Game.roc", "((acc // step_ns).min(max_steps), acc % step_ns)", "((acc // step_ns).min(max_steps), 0)"),
+    ("the first frame runs steps", "Game.roc", "gap = if (last_ns == 0 or input.now_ns < last_ns) 0 else input.now_ns - last_ns", "gap = if (input.now_ns < last_ns) 0 else input.now_ns - last_ns"),
+    ("every step gets the first input", "Game.roc", "input: if ($k == 0) first else input.later", "input: first"),
+    ("ticks count from 0", "Game.roc", "tick: done + $k + 1, input", "tick: done + $k, input"),
+    ("no snapshot before the systems", "Game.roc", "\tfor p in spec.stores {\n\t\t$w = (p.snap)($w)\n\t}", "\tfor p in [] {\n\t\t$w = (p.snap)($w)\n\t}"),
+    ("no sweep after react", "Game.roc", "\tfor p in spec.stores {\n\t\t$w = (p.sweep)($w)\n\t}", "\tfor p in [] {\n\t\t$w = (p.sweep)($w)\n\t}"),
+    ("react before the systems", "Game.roc", "\tfor s in spec.systems {\n\t\t$w = (s.run)($w, ctx)\n\t}\n\t$w = (spec.react)($w, ctx)", "\t$w = (spec.react)($w, ctx)\n\tfor s in spec.systems {\n\t\t$w = (s.run)($w, ctx)\n\t}"),
+    ("an empty store sets its bit", "Game.roc", "if c > 0 or c != ($counts.get($i) ?? 0) {", "if True {"),
+    ("a store that emptied keeps its bit clear", "Game.roc", "if c > 0 or c != ($counts.get($i) ?? 0) {", "if c > 0 {"),
+    ("HUD bits start at label 0", "Game.roc", "$bits = $bits.bitwise_or(bit(first + $i))", "$bits = $bits.bitwise_or(bit($i))"),
+    ("a HUD number that did not change sets its bit", "Game.roc", "if v != ($last.get($i) ?? 0) {", "if True {"),
+    ("a frame with no step reports its bits", "Game.roc", "changed: if (n == 0) 0 else store_bits.bitwise_or(hud_bits),", "changed: store_bits.bitwise_or(hud_bits),"),
+    ("label 63 is bit 62", "Game.roc", "bit = |i| (1.U64).shl_wrap(i.min(63).to_u8_wrap())", "bit = |i| (1.U64).shl_wrap(i.min(62).to_u8_wrap())"),
+    ("labels drop the prefix", "Game.roc", "spec.stores.map(|p| \"user.${p.name}\")", "spec.stores.map(|p| p.name)"),
+    ("the input of a frame with no step is lost", "Game.roc", "carry: if (n == 0) Held(first) else Empty,", "carry: Empty,"),
+    ("the kept input is not joined", "Game.roc", "Held(kept) => (spec.merge)(kept, input.first)", "Held(_) => input.first"),
+    ("alpha is 0", "Game.roc", "alpha: if (step_ns == 0) 0 else rest.to_f32() / step_ns.to_f32(),", "alpha: 0,"),
+]
+
+MUTANTS["rb-draw"] = [
+    # Pen.roc
+    ("sprite_of drops the size", "Pen.roc", "{ look: cell.min(255) + 256 * size.min(0xFF_FFFF) }", "{ look: cell.min(255) }"),
+    ("sprite_of lets a cell past 255", "Pen.roc", "cell.min(255) + 256", "cell + 256"),
+    ("sprite drops y", "Pen.roc", "|> word(at.y.to_bits()) |> word(at.angle.to_bits())", "|> word(at.angle.to_bits()) |> word(at.angle.to_bits())"),
+    ("sprite past the limit", "Pen.roc", "\t\tif count < limit {", "\t\tif count <= limit {"),
+    ("batch length without its header", "Pen.roc", "patch(open + 4, 6 + 4 * count)", "patch(open + 4, 4 + 4 * count)"),
+    ("batch byte count in words", "Pen.roc", "patch(open + 20, 16 * count)", "patch(open + 20, 4 * count)"),
+    ("batch offset in instances", "Pen.roc", "offset = 16 * first.to_u64()", "offset = first.to_u64()"),
+    ("batch offset high word dropped", "Pen.roc", "word(offset.shr_zf_wrap(32).to_u32_wrap())", "word(0)"),
+    ("pass draws an empty batch", "Pen.roc", "\t\t\tif n > 0 {", "\t\t\tif True {"),
+    ("pass draws from instance 0", "Pen.roc", "|> word(n) |> word(0) |> word(first)", "|> word(n) |> word(0) |> word(0)"),
+    ("pass draws 4 vertices", "Pen.roc", "|> word(0x0107 + 65536 * 5) |> word(6)", "|> word(0x0107 + 65536 * 5) |> word(4)"),
+    ("pass keeps the target", "Pen.roc", "|> word(0)\n\t\t\t|> word(p.clear.r.to_bits())", "|> word(1)\n\t\t\t|> word(p.clear.r.to_bits())"),
+    ("reset keeps the batches", "Pen.roc", "batches: batches.clear() }", "batches }"),
+    ("reset drops the contract word", "Pen.roc", "{ bytes: bytes.clear() |> word(1), open: 0", "{ bytes: bytes.clear(), open: 0"),
+    ("write4 length", "Pen.roc", "word(0x0201 + 65536 * 9)", "word(0x0201 + 65536 * 8)"),
+    ("dangerous_record never long", "Pen.roc", "head = if (len <= 65535)", "head = if (True)"),
+    ("patch skips the high byte", "Pen.roc", "\tb2.set(at + 3, w.shr_zf_wrap(24).to_u8_wrap()) ?? []", "\tb2"),
+    # Draw.roc
+    ("instance_bytes in words", "Draw.roc", "instance_bytes = |limits| 16 * limits", "instance_bytes = |limits| 4 * limits"),
+    ("batches overlap", "Draw.roc", "first: first + limit }", "first }"),
+    ("begin does not restart the batches", "Draw.roc", "ready: on, first: _ } = draw\n\t\tkey = Key.make({})\n\t\tview = (size.width.to_f32().to_bits(), size.height.to_f32().to_bits(), scene.cells.to_f32().to_bits(), 0)\n\t\t{ pen: if (on) pen.reset(key).write4(key, scene.view, view) else pen.reset(key), scene, ready: on, first: 0 }", "ready: on, first } = draw\n\t\tkey = Key.make({})\n\t\tview = (size.width.to_f32().to_bits(), size.height.to_f32().to_bits(), scene.cells.to_f32().to_bits(), 0)\n\t\t{ pen: if (on) pen.reset(key).write4(key, scene.view, view) else pen.reset(key), scene, ready: on, first }"),
+    ("the view gets the height twice", "Draw.roc", "view = (size.width.to_f32().to_bits(), size.height", "view = (size.height.to_f32().to_bits(), size.height"),
+    ("commands before ready", "Draw.roc", "commands = |draw| if (draw.ready) draw.pen.commands(Key.make({})) else []", "commands = |draw| draw.pen.commands(Key.make({}))"),
+    ("retarget keeps the old target", "Draw.roc", "scene: { ..scene, target }, ready: on, first }", "scene, ready: on, first }"),
+    # Sprites.roc
+    ("atlas cells wrong", "Sprites.roc", "cell = $x // px", "cell = $x % px"),
+    ("atlas byte order", "Sprites.roc", "$bytes.append(c.to_u8_wrap()).append(c.shr_zf_wrap(8)", "$bytes.append(c.shr_zf_wrap(8).to_u8_wrap()).append(c.shr_zf_wrap(8)"),
+    ("disc edge is opaque", "Sprites.roc", "else if (r < 0.25) rgb.bitwise_or(0x8000_0000)", "else if (r < 0.25) rgb.bitwise_or(0xFF00_0000)"),
+    ("shape blends by replace", "Sprites.roc", "color_targets: [{ format, blend: Alpha }],", "color_targets: [{ format, blend: Replace }],"),
+]
+
 
 def run(root, roc, package, mutant):
     name, file, old, new = mutant
