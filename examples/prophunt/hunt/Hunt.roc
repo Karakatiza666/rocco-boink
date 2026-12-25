@@ -201,7 +201,11 @@ Hunt :: [].{
 				Hunter => { ..e, hunter: pad, got_hunter: True }
 				Hider => { ..e, hider: pad, got_hider: True }
 			}
-		b.set(i, next) ?? b
+		if i < b.len() {
+			b.set(i, next) ?? []
+		} else {
+			b
+		}
 	}
 
 	## The pads of `step`, and whether both came.

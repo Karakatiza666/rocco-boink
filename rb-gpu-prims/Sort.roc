@@ -164,6 +164,16 @@ bitonic_twin = |_, windows| {
 digit_of : U32, U32 -> U32
 digit_of = |key, shift| key.shr_zf_wrap(shift.to_u8_wrap()).bitwise_and(15)
 
+# `list` with `v` at `i`; past the end it is left out. `list.set(i, v) ?? list` would keep a
+# second reference to the list, so that every write copied the whole list.
+poke : List(a), U64, a -> List(a)
+poke = |list, i, v|
+	if i < list.len() {
+		list.set(i, v) ?? []
+	} else {
+		list
+	}
+
 count_twin : Rg.Twin
 count_twin = |_, windows| {
 	params = win(windows, 0)
@@ -178,7 +188,8 @@ count_twin = |_, windows| {
 		var $i = 256 * $b
 		while $i < n.min(256 * $b + 256) {
 			d = digit_of(word(src, 2 * $i), shift).to_u64()
-			$counts = $counts.set(d, ($counts.get(d) ?? 0) + 1) ?? $counts
+			seen = $counts.get(d) ?? 0
+			$counts = poke($counts, d, seen + 1)
 			$i = $i + 1
 		}
 		var $d = 0.U64
@@ -208,7 +219,7 @@ scatter_twin = |_, windows| {
 		}
 		d = digit_of(word(src, 2 * $i), shift).to_u64()
 		rank = $next.get(d) ?? 0
-		$next = $next.set(d, rank + 1) ?? $next
+		$next = poke($next, d, rank + 1)
 		to = (word(offsets, d * blocks + $i // 256) + rank).to_u64()
 		$out = put(put($out, 2 * to, word(src, 2 * $i)), 2 * to + 1, word(src, 2 * $i + 1))
 		$i = $i + 1

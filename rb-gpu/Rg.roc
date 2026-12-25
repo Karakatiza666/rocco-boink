@@ -466,8 +466,8 @@ Rg :: [].{
 				({ spec, bufs, ids, streams, params_buf, events, out, sections, out_size, parity, live, gens, low: i, alive, next, late, area, dropped }, Err(Full))
 			} else {
 				gen = (gens.get(i) ?? 0) + 1
-				live2 = live.set(i, 1) ?? live
-				gens2 = gens.set(i, gen) ?? gens
+				live2 = poke(live, i, 1)
+				gens2 = poke(gens, i, gen)
 				({ spec, bufs, ids, streams, params_buf, events, out, sections, out_size, parity, live: live2, gens: gens2, low: i + 1, alive: alive + 1, next, late, area, dropped }, Ok({ slot: i.to_u32_wrap(), gen }))
 			}
 		}
@@ -478,7 +478,7 @@ Rg :: [].{
 			i = s.slot.to_u64()
 			if store.is_live(s) {
 				{ spec, bufs, ids, streams, params_buf, events, out, sections, out_size, parity, live, gens, low, alive, next, late, area, dropped } = store
-				live2 = live.set(i, 0) ?? live
+				live2 = poke(live, i, 0)
 				{ spec, bufs, ids, streams, params_buf, events, out, sections, out_size, parity, live: live2, gens, low: if (i < low) i else low, alive: alive - 1, next, late, area, dropped }
 			} else {
 				store
@@ -736,6 +736,16 @@ cur_side = 1
 
 next_side : U8
 next_side = 2
+
+# `list` with `v` at `i`; past the end it is left out. `list.set(i, v) ?? list` would keep a
+# second reference to the list, so that every write copied the whole list.
+poke : List(a), U64, a -> List(a)
+poke = |list, i, v|
+	if i < list.len() {
+		list.set(i, v) ?? []
+	} else {
+		list
+	}
 
 # The handle that a window binds under this parity.
 id_at : { side : U8, bit : U64, a : U64, b : U64, offset : U64, size : U64 }, U64 -> U64

@@ -405,7 +405,7 @@ oracle = |width, height, words, k| {
 	while $i < w * h {
 		c = words.get($i) ?? 255
 		if c.bitwise_and(255) != 255 and c.bitwise_and((256.U32).shl_wrap(k.to_u8_wrap())) != 0 {
-			$dist = $dist.set($i, 0) ?? $dist
+			$dist = poke($dist, $i, 0)
 			$open = $open.append($i)
 		}
 		$i = $i + 1
@@ -423,7 +423,7 @@ oracle = |width, height, words, k| {
 		u = $open.get($best) ?? 0
 		$open = $open.drop_at($best)
 		if !($done.get(u) ?? Bool.True) {
-			$done = $done.set(u, Bool.True) ?? $done
+			$done = poke($done, u, Bool.True)
 			ux = u % w
 			uy = u // w
 			for (dx, dy, len) in [(2, 1, 5), (0, 1, 5), (1, 2, 5), (1, 0, 5), (2, 2, 7), (0, 2, 7), (2, 0, 7), (0, 0, 7)] {
@@ -438,7 +438,7 @@ oracle = |width, height, words, k| {
 						cost = (words.get(v) ?? 1).bitwise_and(255).max(1)
 						through = ($dist.get(u) ?? 0) + len * cost
 						if through < ($dist.get(v) ?? 0) {
-							$dist = $dist.set(v, through) ?? $dist
+							$dist = poke($dist, v, through)
 							$open = $open.append(v)
 						}
 					}
@@ -448,6 +448,16 @@ oracle = |width, height, words, k| {
 	}
 	$dist
 }
+
+# `list` with `v` at `i`; past the end it is left out. `list.set(i, v) ?? list` would keep a
+# second reference to the list, so that every write copied the whole list.
+poke : List(a), U64, a -> List(a)
+poke = |list, i, v|
+	if i < list.len() {
+		list.set(i, v) ?? []
+	} else {
+		list
+	}
 
 # The words of set `k` of each cell.
 of_set : List(U32), U32, U32 -> List(U32)

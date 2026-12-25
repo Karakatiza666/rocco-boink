@@ -214,7 +214,7 @@ CpuWorld :: {
 								$more = False
 							}
 						Err(_) => {
-							$w = { setup, meshes, step, bodies, order, solv, contacts, scratch, touch, fresh, asks, kept, past, kicks }
+							$w = { setup, meshes, step, bodies, order, solv, contacts, scratch, touch, fresh, asks, kept: [], past, kicks }
 							$more = False
 						}
 					}
@@ -1525,7 +1525,8 @@ keep_batch = |kept, n, batch| {
 	row = n % rows
 	match kept.replace(row, { step: 0, batch: [] }) {
 		Ok({ list, prev }) => list.set(row, { step: n, batch: prev.batch.clear().concat(batch) }) ?? []
-		Err(_) => kept
+		# Not taken: `row` is in range. Naming `kept` here would copy it on each step.
+		Err(_) => []
 	}
 }
 
@@ -1550,7 +1551,8 @@ keep_poses = |past, n, bodies| {
 			}
 			list.set(row, { step: n, bodies: $kept }) ?? []
 		}
-		Err(_) => past
+		# Not taken: `row` is in range. Naming `past` here would copy it on each step.
+		Err(_) => []
 	}
 }
 

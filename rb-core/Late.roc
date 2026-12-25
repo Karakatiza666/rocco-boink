@@ -111,8 +111,8 @@ Late :: {
 		} else if (steps.get(slot) ?? 0) > done {
 			Err(Full)
 		} else {
-			steps2 = steps.set(slot, step) ?? steps
-			states2 = states.set(slot, pending) ?? states
+			steps2 = poke(steps, slot, step)
+			states2 = poke(states, slot, pending)
 			Ok({ latency, stall_frames, cap, steps: steps2, states: states2, asked: step, done, view, waiting, stalled, held_now, arrival_turn, holds, lates })
 		}
 	}
@@ -125,7 +125,7 @@ Late :: {
 		slot = step % cap
 		wanted = step > done and (steps.get(slot) ?? 0) == step and (states.get(slot) ?? lost) == pending
 		ok = status == status_done
-		states2 = if (wanted) (states.set(slot, if (ok) here else lost) ?? states) else states
+		states2 = if (wanted) poke(states, slot, if (ok) here else lost) else states
 		out = if (wanted and ok) Keep(slot) else Drop
 		({ latency, stall_frames, cap, steps, states: states2, asked, done, view, waiting, stalled, held_now, arrival_turn, holds, lates }, out)
 	}
@@ -216,7 +216,7 @@ Late :: {
 		var $i = 0
 		while $i < cap {
 			if (steps.get($i) ?? 0) <= need and ($states.get($i) ?? pending) == pending {
-				$states = $states.set($i, lost) ?? $states
+				$states = poke($states, $i, lost)
 			}
 			$i = $i + 1
 		}
@@ -283,6 +283,16 @@ Run : { late : Late, next : U64, owed : U64, flight : List((U64, U64)), log : Li
 
 src : U64 -> Source
 src = |delay| { delay, never: [], refused: [] }
+
+# `list` with `v` at `i`; past the end it is left out. `list.set(i, v) ?? list` would keep a
+# second reference to the list, so that every write copied the whole list.
+poke : List(a), U64, a -> List(a)
+poke = |list, i, v|
+	if i < list.len() {
+		list.set(i, v) ?? []
+	} else {
+		list
+	}
 
 queue : Late.Latency, U32 -> Late
 queue = |latency, stall_frames| Late.new({ latency, max_steps: 4, stall_frames }) ?? crash "latency"

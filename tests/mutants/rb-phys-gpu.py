@@ -52,7 +52,7 @@ MUTANTS = [
     ("send: Place keeps the look", "GpuBack.roc", "$pen = put_look(st, $pen, r.slot, pose)", "$pen = $pen"),
     ("send: the turn of a pose is always 0", "GpuBack.roc", "if (m > 0.0) ((pose.qw * pose.qw - pose.qz * pose.qz) / m, 2.0 * pose.qw * pose.qz / m) else (1.0, 0.0)", "(1.0, 0.0)"),
     ("send: kicks of one step do not add", "GpuBack.roc", "ix: d.ix + i.ix", "ix: i.ix"),
-    ("send: the drive table is not cleared", "GpuBack.roc", "$dslot = $dslot.set(d.slot.to_u64(), 0) ?? $dslot", "$dslot = $dslot"),
+    ("send: the drive table is not cleared", "GpuBack.roc", "$dslot = poke($dslot, d.slot.to_u64(), 0)", "$dslot = $dslot"),
     ("send: dynamic bodies have no mass", "GpuBack.roc", "inv_mass = if (kind == 3 and mass > 0.0) 1.0 / mass else 0.0", "inv_mass = if (kind == 3 and mass > 0.0) 1.0 else 0.0"),
     ("send: the poses are not copied", "GpuBack.roc", "p1 = copy(pen2, stream_pose_out, pl.pose_at,", "p1 = copy(pen2, stream_pose_out, pl.answer_at,"),
     ("send: the answers go to the events", "GpuBack.roc", "p3 = copy(p2, stream_answers, pl.answer_at,", "p3 = copy(p2, stream_answers, pl.event_at,"),

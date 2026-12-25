@@ -208,6 +208,16 @@ chips_from = |w, i|
 		w
 	}
 
+# `list` with `v` at `i`; past the end it is left out. `list.set(i, v) ?? list` would keep a
+# second reference to the list, so that every write copied the whole list.
+poke : List(a), U64, a -> List(a)
+poke = |list, i, v|
+	if i < list.len() {
+		list.set(i, v) ?? []
+	} else {
+		list
+	}
+
 # A new ball every `ball_every` steps, the oldest goes; then every entity takes the pose of
 # the view.
 react : W, Game.Ctx({}) -> W
@@ -218,7 +228,8 @@ react = |w0, c| {
 	(sim1, body) = script(sim, c.tick, spawned, handles)
 	(reference1, _) = script(reference, c.tick, spawned, handles)
 	add = c.tick % ball_every == 1
-	handles1 = handles.set(spawned % ball_cap, if (add) body else handles.get(spawned % ball_cap) ?? body) ?? handles
+	newest = if (add) body else handles.get(spawned % ball_cap) ?? body
+	handles1 = poke(handles, spawned % ball_cap, newest)
 	spawned1 = if (add) spawned + 1 else spawned
 	oldest = if (spawned1 > ball_cap) spawned1 - ball_cap else 0
 	retired = b.each(oldest, retire)

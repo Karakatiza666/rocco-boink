@@ -349,8 +349,8 @@ GpuBack(b, p) :: {
 										$pen = put_look(st, $pen, r.slot, pose)
 										(c, s) = turn_of(pose)
 										at = 11 * r.slot.to_u64()
-										turned = $shapes.set(at + 9, c.to_bits()) ?? $shapes
-										$shapes = turned.set(at + 10, s.to_bits()) ?? turned
+										$shapes = poke($shapes, at + 9, c.to_bits())
+										$shapes = poke($shapes, at + 10, s.to_bits())
 										$pen = put_shape(st, $pen, $shapes, r.slot)
 									}
 									_ => {}
@@ -370,7 +370,7 @@ GpuBack(b, p) :: {
 		}
 		for d in $drives {
 			$pen = st.put($pen, stream_drive, d.slot).u32(d.flags).f32(d.fx).f32(d.fy).f32(d.ix).f32(d.iy).f32(d.avx).f32(d.avy).f32(d.amax).f32(d.px).f32(d.py)
-			$dslot = $dslot.set(d.slot.to_u64(), 0) ?? $dslot
+			$dslot = poke($dslot, d.slot.to_u64(), 0)
 		}
 		n_asks = ($asks.len() // 10).to_u32_wrap()
 		if n_asks > 0 {
@@ -626,10 +626,20 @@ shape_of = |spec, gen, cell| {
 	{ kind: if (form == 0) 0 else kind, form, gen, flags, layer: spec.layer, mask: spec.mask, a, b, inv_mass, c, s }
 }
 
+# `list` with `v` at `i`; past the end it is left out. `list.set(i, v) ?? list` would keep a
+# second reference to the list, so that every write copied the whole list.
+poke : List(a), U64, a -> List(a)
+poke = |list, i, v|
+	if i < list.len() {
+		list.set(i, v) ?? []
+	} else {
+		list
+	}
+
 set_shape : List(U32), U32, Kernels.Shape -> List(U32)
 set_shape = |shapes, slot, s| {
 	at = 11 * slot.to_u64()
-	set = |l, k, w| l.set(at + k, w) ?? l
+	set = |l, k, w| poke(l, at + k, w)
 	set(set(set(set(set(set(set(set(set(set(set(shapes, 0, s.kind), 1, s.form), 2, s.gen), 3, s.flags), 4, s.layer), 5, s.mask), 6, s.a.to_bits()), 7, s.b.to_bits()), 8, s.inv_mass.to_bits()), 9, s.c.to_bits()), 10, s.s.to_bits())
 }
 
@@ -678,9 +688,9 @@ merge = |dslot, drives, slot, drive| {
 		Move(_) => d
 	}
 	if index == 0 {
-		(dslot.set(slot.to_u64(), (drives.len() + 1).to_u32_wrap()) ?? dslot, drives.append(d2))
+		(poke(dslot, slot.to_u64(), (drives.len() + 1).to_u32_wrap()), drives.append(d2))
 	} else {
-		(dslot, drives.set((index - 1).to_u64(), d2) ?? drives)
+		(dslot, poke(drives, (index - 1).to_u64(), d2))
 	}
 }
 

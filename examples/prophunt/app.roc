@@ -462,7 +462,7 @@ drain_inputs : Net(Msg), List(Hunt.Entry), List(U64), U64 -> (Net(Msg), List(Hun
 drain_inputs = |net, book, seen, now| {
 	(net1, msg, got) = net.recv(now, empty_msg)
 	if got {
-		drain_inputs(net1, Hunt.put(book, msg.step, Hunter, msg.pad), seen.set(msg.step % seen.len(), msg.seen) ?? seen, now)
+		drain_inputs(net1, Hunt.put(book, msg.step, Hunter, msg.pad), poke(seen, msg.step % seen.len(), msg.seen), now)
 	} else {
 		(net1, book, seen)
 	}
@@ -553,12 +553,22 @@ gate = |w, events| {
 	({ phys: { ports, armed, a: a1, b: b1, fx, mirror, filled, serving, debris, list }, game: { mode, roles, score_a, score_b, face, frame, book_a, book_b, seen_b, to_a, to_b, parcel, remote, predicted: predicted1, last_pad }, stats: stats1, things: t, bits: bt }, found)
 }
 
+# `list` with `v` at `i`; past the end it is left out. `list.set(i, v) ?? list` would keep a
+# second reference to the list, so that every write copied the whole list.
+poke : List(a), U64, a -> List(a)
+poke = |list, i, v|
+	if i < list.len() {
+		list.set(i, v) ?? []
+	} else {
+		list
+	}
+
 note_view : List(Seen), Sim(Port), Hunt.Roles -> List(Seen)
 note_view = |predicted, a, roles| {
 	v = a.view_step()
 	h = a.pose(roles.hunter) ?? Phys.identity
 	d = a.pose(roles.hider) ?? Phys.identity
-	predicted.set(v % predicted.len(), { step: v, hx: h.x, hy: h.y, dx: d.x, dy: d.y, hash: a.hash(v) ?? 0 }) ?? predicted
+	poke(predicted, v % predicted.len(), { step: v, hx: h.x, hy: h.y, dx: d.x, dy: d.y, hash: a.hash(v) ?? 0 })
 }
 
 # Once a step: the pads, shots and drives of the mode, then the entities follow the views.
