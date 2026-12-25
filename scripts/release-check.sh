@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Check a release folder of scripts/release.sh as an app sees it: an empty home and Roc cache,
-# filled from a local server, then `roc check` of
-#   - an app with the header of header.roc that imports every exposed module of every package,
-#   - each examples/*/app.roc, with every path to a package or to roc-boink replaced by the
-#     release URL.
+# filled from a local server, then `roc check` of a package that names every release URL and
+# imports every exposed module of every package. No platform and no host build is needed.
 # Before that: each bundle holds, at its root, the package.toml of its folder (byte for byte),
-# and scripts/package-toml.py passes. Needs zstd.
+# each dependency in its header is a URL of this release, and scripts/package-toml.py passes.
+# Needs zstd.
 #
 # Usage: scripts/release-check.sh DIR
-# roc-boink's core, html and web bundles come from the directory of the core URL that DIR
-# names, or from a local release folder with BOINK_DIR=DIR2. ROC=/path/to/roc, default
-# tools/roc/roc.
+# With BOINK_DIR=DIR2 (a release folder of roc-boink: urls.txt and the bundles) it also checks
+# each examples/*/app.roc, with every path to a package or to roc-boink replaced by a release
+# URL. The roc-boink release must fit the Roc nightly and the examples of this repository.
+# ROC=/path/to/roc, default tools/roc/roc.
 set -euo pipefail
 shopt -s inherit_errexit
 cd "$(dirname "$0")/.."
@@ -30,7 +30,7 @@ while read -r name url; do
   tar --zstd -xOf "$file" package.toml | cmp -s - "packages/$name/package.toml" || die "$name: package.toml of the bundle is not packages/$name/package.toml"
 done <"$dist/urls.txt"
 echo "ok   every bundle holds the package.toml of its folder"
-core_url=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["roc_boink"]["core_url"])' "$dist/manifest.json")
+python3 -I scripts/release-order.py headers "$dist" || die "a bundle header names a dependency that is not in the release"
 
 mkdir -p .tmp/release
 stage=$(mktemp -d "$root/.tmp/release/check.XXXXXX")
@@ -41,19 +41,23 @@ cp -r "$dist" "$stage/out"
 home=$stage/home
 new_home "$home"
 serve
-boink_release "$core_url"
-fetch_boink "$home"
 while read -r name url; do
   fetch "$home" "out/${url##*/}" package
 done <"$dist/urls.txt"
 
 mkdir -p "$stage/check"
-python3 -I scripts/release-order.py all-app "$dist" "$stage/check/all.roc"
-check_ok "$home" "$stage/check/all.roc" || die "roc check of an app with every package failed"
-echo "ok   an app with every package of the release"
+python3 -I scripts/release-order.py all-package "$dist" "$stage/check"
+check_ok "$home" "$stage/check/main.roc" || die "roc check of a package that imports every package failed"
+echo "ok   a package that imports every module of every package"
 
+if [ -z "${BOINK_DIR:-}" ]; then
+  echo "skip the examples (they need a roc-boink platform: BOINK_DIR=DIR)"
+  exit 0
+fi
+boink_release
+fetch_boink "$home"
 cp -r examples "$stage/examples"
-python3 -I scripts/release-order.py examples "$stage/examples" "$dist" || die "the examples still name a path"
+python3 -I scripts/release-order.py examples "$stage/examples" "$dist" "$stage/boink/urls.txt" || die "the examples still name a path"
 for app in "$stage"/examples/*/app.roc; do
   name=$(basename "$(dirname "$app")")
   check_ok "$home" "$app" || die "roc check of examples/$name on the release URLs failed"

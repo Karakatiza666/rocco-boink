@@ -74,29 +74,18 @@ fetch() {
   fi
 }
 
-# boink_release CORE_URL: the roc-boink release that CORE_URL is part of, into $stage/boink:
-# urls.txt and the bundles of roc-boink-core, roc-boink-html and roc-boink-web. They come from
-# the directory BOINK_DIR (a local release folder, for a dry run), else from the directory of
-# CORE_URL. Sets boink_core, boink_html and boink_web to the release URLs.
+# boink_release: the roc-boink release of the folder BOINK_DIR, into $stage/boink: urls.txt and
+# the bundles of roc-boink-core, roc-boink-html and roc-boink-web. Sets boink_core, boink_html
+# and boink_web to their release URLs.
 boink_release() {
-  local core=$1 name url file
+  local name url
   mkdir -p "$stage/boink"
-  if [ -n "${BOINK_DIR:-}" ]; then
-    cp "$BOINK_DIR/urls.txt" "$stage/boink/urls.txt" || die "no urls.txt in BOINK_DIR"
-  else
-    curl -sSfL -o "$stage/boink/urls.txt" "${core%/*}/urls.txt" || die "cannot download ${core%/*}/urls.txt"
-  fi
+  cp "$BOINK_DIR/urls.txt" "$stage/boink/urls.txt" || die "no urls.txt in BOINK_DIR"
   boink_core=$(url_of roc-boink-core "$stage/boink") || die "urls.txt of roc-boink has no roc-boink-core"
   boink_html=$(url_of roc-boink-html "$stage/boink") || die "urls.txt of roc-boink has no roc-boink-html"
   boink_web=$(url_of roc-boink-web "$stage/boink") || die "urls.txt of roc-boink has no roc-boink-web"
-  [ "$boink_core" = "$core" ] || die "the core URL $core is not the one of roc-boink's urls.txt: $boink_core"
   for url in "$boink_core" "$boink_html" "$boink_web"; do
-    file=${url##*/}
-    if [ -n "${BOINK_DIR:-}" ]; then
-      cp "$BOINK_DIR/$file" "$stage/boink/$file" || die "no $file in BOINK_DIR"
-    else
-      curl -sSfL -o "$stage/boink/$file" "$url" || die "cannot download $url"
-    fi
+    cp "$BOINK_DIR/${url##*/}" "$stage/boink/${url##*/}" || die "no ${url##*/} in BOINK_DIR"
   done
 }
 

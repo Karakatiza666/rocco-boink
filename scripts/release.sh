@@ -2,20 +2,17 @@
 # Bundle the packages of rocconstein as Roc URL packages for a release, the way roc-boink does
 # (its scripts/release.sh). Nothing is uploaded or tagged.
 #
-# Usage: scripts/release.sh VERSION CORE_URL [BASE_URL] [OUT_DIR]
+# Usage: scripts/release.sh VERSION [BASE_URL] [OUT_DIR]
 #   VERSION   the version of rocconstein, MAJOR.MINOR.PATCH (its own line, not roc-boink's)
-#   CORE_URL  the URL of roc-boink-core in the roc-boink release that this release builds on
-#             (.../roc-boink-core-HASH.tar.zst, a row of its urls.txt)
 #   BASE_URL  where the bundles will be downloaded from, default
 #             https://github.com/Karakatiza666/rocconstein/releases/download/VERSION
 #   OUT_DIR   default dist/VERSION; replaced as a whole, only after every check passed
-# BOINK_DIR=DIR takes roc-boink's urls.txt and bundles from a local release folder (a dry run)
-# and not from the directory of CORE_URL. ROC=/path/to/roc, default tools/roc/roc.
+# ROC=/path/to/roc, default tools/roc/roc. BOINK_DIR=DIR goes to scripts/release-check.sh.
 #
 # Every folder of packages/ with a main.roc is one bundle, `<folder>-<hash>.tar.zst`. A folder with no
 # main.roc (a stub) is not released. The bundles are made in dependency order, and each
-# relative dependency in a header becomes the URL of the bundle made before it; the path to
-# roc-boink's core becomes CORE_URL. So a release has one core URL.
+# relative dependency in a header becomes the URL of the bundle made before it. No package
+# depends on a package of another repository, so the release needs no URL of roc-boink.
 # Then scripts/release-check.sh checks the folder as an app sees it.
 set -euo pipefail
 shopt -s inherit_errexit
@@ -24,14 +21,13 @@ root=$(pwd)
 die() { echo "release.sh: $*" >&2; exit 1; }
 . scripts/release-lib.sh
 
-[ $# -ge 2 ] || die "usage: scripts/release.sh VERSION CORE_URL [BASE_URL] [OUT_DIR]"
+[ $# -ge 1 ] && [ $# -le 3 ] || die "usage: scripts/release.sh VERSION [BASE_URL] [OUT_DIR]"
 version=$1
-core_url=$2
-base=${3:-https://github.com/Karakatiza666/rocconstein/releases/download/$version}
+base=${2:-https://github.com/Karakatiza666/rocconstein/releases/download/$version}
 base=${base%/}
-out=${4:-dist/$version}
+out=${3:-dist/$version}
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "the version $version is not MAJOR.MINOR.PATCH"
-[[ $core_url =~ ^https://.+/roc-boink-core-[1-9A-HJ-NP-Za-km-z]+\.tar\.zst$ ]] || die "CORE_URL is not the URL of a roc-boink-core bundle: $core_url"
+[[ $base =~ ^https?://[^[:space:]]+$ && $base != *.tar.zst ]] || die "BASE_URL is not the URL of a folder of bundles: $base"
 set_roc
 pin=$(tr -d ' \n' <.roc-version)
 nightly=$("$roc" version) || die "$roc version failed"
@@ -55,8 +51,6 @@ home=$stage/home
 mkdir -p "$new"
 new_home "$home"
 serve
-boink_release "$core_url"
-fetch "$home" "boink/${core_url##*/}" package
 
 # The folders to release, in dependency order (a cycle or a path out of the repo fails).
 order=$(python3 -I scripts/release-order.py order) || die "no dependency order"
@@ -87,7 +81,7 @@ for name in $order; do
   find "packages/$name" -maxdepth 1 -type f \( -name '*.roc' -o -name '*.wgsl' -o -name LICENSE \) -exec cp {} "$dir/" \;
   [ -f "$dir/LICENSE" ] || cp LICENSE "$dir/"
   cp NOTICE "packages/$name/package.toml" "$dir/"
-  python3 -I scripts/release-order.py rewrite "$dir/main.roc" "$core_url" "$new/urls.txt" || die "the header of $name"
+  python3 -I scripts/release-order.py rewrite "$dir/main.roc" "$new/urls.txt" || die "the header of $name"
   file=$(bundle "$name")
   echo "$name $base/$file" >>"$new/urls.txt"
   fetch "$home" "out/$file" package
@@ -95,9 +89,8 @@ for name in $order; do
 done
 
 cp LICENSE NOTICE "$new/"
-# manifest.json and header.roc (an app header with every URL of this release).
-python3 -I scripts/release-order.py manifest "$new" "$version" "$commit$dirty" "${GITHUB_RUN_ID:-}" "$pin" "$base" \
-  "$boink_core" "$boink_html" "$boink_web" "$(sed -n 's/^commit=//p' .roc-boink-version)"
+# manifest.json and header.roc (an app header with every URL of this release; the app adds its platform).
+python3 -I scripts/release-order.py manifest "$new" "$version" "$commit$dirty" "${GITHUB_RUN_ID:-}" "$pin" "$base"
 (cd "$new" && find . -type f ! -name SHA256SUMS -printf '%P\n' | LC_ALL=C sort | xargs -d '\n' sha256sum >SHA256SUMS)
 
 kill "$serve_pid" 2>/dev/null || true

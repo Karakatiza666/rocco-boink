@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # The text work of scripts/release.sh and scripts/release-check.sh.
 #   python3 -I scripts/release-order.py order                          the folders to release, dependencies first
-#   python3 -I scripts/release-order.py rewrite MAIN CORE_URL URLS     relative dependencies of MAIN to URLs
-#   python3 -I scripts/release-order.py manifest NEW VERSION COMMIT RUN ROC BASE CORE HTML WEB BOINK_COMMIT
-#   python3 -I scripts/release-order.py all-app DIR OUT                an app that imports every exposed module
-#   python3 -I scripts/release-order.py examples TREE DIR              the paths of TREE to the URLs of DIR
-import glob, hashlib, json, os, re, sys
+#   python3 -I scripts/release-order.py rewrite MAIN URLS              relative dependencies of MAIN to URLs
+#   python3 -I scripts/release-order.py manifest NEW VERSION COMMIT RUN ROC BASE
+#   python3 -I scripts/release-order.py headers DIR                    each bundle of DIR depends only on bundles of DIR
+#   python3 -I scripts/release-order.py all-package DIR OUT            a package that imports every exposed module
+#   python3 -I scripts/release-order.py examples TREE DIR BOINK_URLS   the paths of TREE to the URLs of DIR and of roc-boink
+import glob, hashlib, json, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CORE = "../../.tmp/roc-boink/packages/core/main.roc"
 # The app aliases of header.roc, as in the examples. Another folder: its name without `-`.
 ALIASES = {"core": "rb", "math": "math", "gpu": "rbgpu", "gpu-prims": "prims", "phys-cpu": "cpu",
            "phys-worker": "worker", "phys-gpu": "gpu", "phys-auto": "auto", "phys-conformance": "conformance",
@@ -29,11 +29,9 @@ def header(text):
 def deps(name):
     out = []
     for path in DEP.findall(header(open(os.path.join(ROOT, "packages", name, "main.roc")).read())):
-        if path == CORE:
-            continue
         m = re.fullmatch(r"\.\./([^/]+)/main\.roc", path)
         if not m or m.group(1) not in packages():
-            sys.exit(f"release-order: packages/{name}/main.roc: the dependency {path} is not a package of this repo or roc-boink's core")
+            sys.exit(f"release-order: packages/{name}/main.roc: the dependency {path} is not a package of this repo")
         out.append(m.group(1))
     return out
 
@@ -61,14 +59,12 @@ def urls(dist):
     return dict(line.split() for line in open(os.path.join(dist, "urls.txt")) if line.strip())
 
 
-def rewrite(main, core, urls_file):
+def rewrite(main, urls_file):
     known = dict(line.split() for line in open(urls_file) if line.strip())
     text = open(main).read()
 
     def sub(m):
         path = m.group(1)
-        if path == CORE:
-            return f'"{core}"'
         name = path.split("/")[1]
         if name not in known:
             sys.exit(f"release-order: {main}: {name} has no bundle yet")
@@ -89,7 +85,7 @@ def alias(name):
     return ALIASES.get(name, name.replace("-", ""))
 
 
-def manifest(new, version, commit, run, roc, base, core, html, web, boink_commit):
+def manifest(new, version, commit, run, roc, base):
     files = []
     for name, url in urls(new).items():
         file = url.rsplit("/", 1)[1]
@@ -97,53 +93,55 @@ def manifest(new, version, commit, run, roc, base, core, html, web, boink_commit
         files.append({"name": name, "kind": "package", "alias": alias(name), "modules": exposed(name),
                       "hash": file[len(name) + 1 : -len(".tar.zst")], "file": file, "url": url,
                       "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)})
-    names = [f["alias"] for f in files] + ["pf", "core", "html", "roc"]
+    names = [f["alias"] for f in files] + ["pf", "roc"]
     if len(set(names)) != len(names):
         sys.exit(f"release-order: two packages have one app alias: {sorted(names)}")
-    boink = {"commit": boink_commit, "core_url": core, "html_url": html, "web_url": web}
     with open(os.path.join(new, "manifest.json"), "w") as f:
         json.dump({"version": version, "commit": commit, "run": run, "roc": roc, "base_url": base,
-                   "roc_boink": boink, "files": files}, f, indent=2)
+                   "files": files}, f, indent=2)
         f.write("\n")
-    deps_ = sorted([("core", core), ("html", html)] + [(f["alias"], f["url"]) for f in files])
     with open(os.path.join(new, "header.roc"), "w") as f:
-        f.write(f"# An app on roc-boink and rocconstein {version}. Delete the packages that the app does not use.\n")
-        f.write(f'app [Model, main] {{\n\tpf: platform "{web}",\n')
-        f.write("".join(f'\t{a}: "{u}",\n' for a, u in deps_))
+        f.write(f"# An app with rocconstein {version}. Set pf to the platform of your host.\n")
+        f.write("# Delete the packages that the app does not use.\n")
+        f.write('app [Model, main] {\n\tpf: platform "<URL of the platform of your host>",\n')
+        f.write("".join(f'\t{x["alias"]}: "{x["url"]}",\n' for x in sorted(files, key=lambda x: x["alias"])))
         f.write(f'\troc: "{roc}",\n}}\n')
 
 
-BODY = """
-import core.App
-import core.View
-import core.Ctx
-import html.Html
-
-Model : { n : U64 }
-
-init! : Str, Ctx(Model) => Model
-init! = |_flags, _ctx| { n: 0 }
-
-view : View(Model)
-view = Html.el("button", [Html.on_click(|m| { n: m.n + 1 })], [Html.text_of(|m| m.n.to_str())])
-
-main = App.{ init!, view }
-"""
+def headers(dist):
+    known = set(urls(dist).values())
+    for name, url in urls(dist).items():
+        file = os.path.join(dist, url.rsplit("/", 1)[1])
+        text = subprocess.run(["tar", "--zstd", "-xOf", file, "main.roc"], check=True,
+                              capture_output=True, text=True).stdout
+        head = header(text)
+        for dep in re.findall(r'"([^"]*(?:\.roc|\.tar\.zst))"', head):
+            if dep not in known:
+                sys.exit(f"release-order: {name}: the dependency {dep} is not a bundle of this release")
 
 
-def all_app(dist, out):
+def all_package(dist, out):
     doc = json.load(open(os.path.join(dist, "manifest.json")))
-    imports = "".join(f"import {f['alias']}.{m}\n" for f in doc["files"] for m in f["modules"])
-    text = open(os.path.join(dist, "header.roc")).read() + BODY.replace("\nModel :", imports + "\nModel :", 1)
-    open(out, "w").write(text)
+    modules = [m for f in doc["files"] for m in f["modules"]]
+    with open(os.path.join(out, "main.roc"), "w") as f:
+        f.write("package [All] {\n")
+        f.write("".join(f'\t{x["alias"]}: "{x["url"]}",\n' for x in doc["files"]))
+        f.write(f'\troc: "{doc["roc"]}",\n}}\n')
+    with open(os.path.join(out, "All.roc"), "w") as f:
+        for x in doc["files"]:
+            for m in x["modules"]:
+                # Two packages can have a module of one name (Golden, Field).
+                as_ = f' as {x["alias"].capitalize()}{m}' if modules.count(m) > 1 else ""
+                f.write(f"import {x['alias']}.{m}{as_}\n")
+        f.write("\nAll := [].{}\n")
 
 
-def examples(tree, dist):
+def examples(tree, dist, boink_urls):
     doc = json.load(open(os.path.join(dist, "manifest.json")))
     known = {f["name"]: f["url"] for f in doc["files"]}
-    boink = doc["roc_boink"]
-    fixed = {"packages/core/main.roc": boink["core_url"], "packages/html/main.roc": boink["html_url"],
-             "platforms/web/main.roc": boink["web_url"]}
+    boink = dict(line.split() for line in open(boink_urls) if line.strip())
+    fixed = {"packages/core/main.roc": boink["roc-boink-core"], "packages/html/main.roc": boink["roc-boink-html"],
+             "platforms/web/main.roc": boink["roc-boink-web"]}
 
     def sub(m):
         path = m.group(1)
@@ -175,7 +173,7 @@ def main(argv):
     if cmd == "order":
         print("\n".join(order()))
     else:
-        {"rewrite": rewrite, "manifest": manifest, "all-app": all_app, "examples": examples}[cmd](*args)
+        {"rewrite": rewrite, "manifest": manifest, "headers": headers, "all-package": all_package, "examples": examples}[cmd](*args)
 
 
 if __name__ == "__main__":
