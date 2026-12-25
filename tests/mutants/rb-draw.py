@@ -83,7 +83,7 @@ MUTANTS = [
     ("the sphere misses its bottom", "Solid.roc", "theta = 3.14159265 * i.to_f32()", "theta = 3.0 * i.to_f32()"),
     ("the capsule hemispheres are not moved", "Solid.roc", "arcs(0, half, 1).concat(arcs(half, stacks, -1))", "arcs(0, half, 0).concat(arcs(half, stacks, 0))"),
     # RD3b: the draws from GPU buffers, lines and the overlay
-    ("keep does not load", "Pen.roc", "True => 1", "True => 0"),
+    ("keep does not load", "Pen.roc", "if (p.keep) 1 else 0", "if (p.keep) 0 else 0"),
     ("append keeps the contract word", "Pen.roc", "var $i = 4.U64\n\t\twhile $i < list.len() {", "var $i = 0.U64\n\t\twhile $i < list.len() {"),
     ("draw keep is ignored", "Draw.roc", "keep: over, pipeline:", "keep: Bool.False, pipeline:"),
     ("begin forgets keep", "Draw.roc", "first: 0, mute: False, over }", "first: 0, mute: False, over: Bool.False }"),

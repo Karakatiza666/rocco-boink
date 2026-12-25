@@ -106,10 +106,7 @@ Pen :: { bytes : List(U8), open : U64, count : U32, limit : U32, batches : List(
 	pass : Pen, Key, { target : U64, keep : Bool, pipeline : U64, group : U64, clear : { r : F32, g : F32, b : F32, a : F32 } } -> Pen
 	pass = |pen, _key, p| {
 		{ bytes, open, count, limit, batches } = pen
-		load = match p.keep {
-			True => 1
-			False => 0
-		}
+		load = if (p.keep) 1 else 0
 		head = bytes
 			|> word(0x0101 + 65536 * 9)
 			|> word(p.target.to_u32_wrap())
