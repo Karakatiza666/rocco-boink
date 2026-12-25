@@ -75,6 +75,8 @@ Scene : {
 	group0 : U64,
 	group1 : U64,
 	group2 : U64,
+	# The shapes in the buffers, `count` of them.
+	shapes : U32,
 }
 
 # The instances that the newest report draws, for each LOD.
@@ -161,7 +163,7 @@ frame_step = |play, input| {
 	match gpu {
 		Loading => { solid: solid.begin(camera, screen, Solid.sun).finish(), gpu: Loading, list, size: screen, fly: flown, last_ns: input.now_ns, seen, drawn, cpu, checks }
 		On(scene) => {
-			{ store, compiled, meshes, pipeline, args, group0, group1, group2 } = scene
+			{ store, compiled, meshes, pipeline, args, group0, group1, group2, shapes } = scene
 			(gated, gate) = store.turn(Vsync).take(input.readbacks).gate()
 			(answered, run) = match gate {
 				Ready({ view: newest, from: _, to: _ }) => (newest, Bool.True)
@@ -182,7 +184,7 @@ frame_step = |play, input| {
 			}
 			# The CPU oracle of the same view, only on a press of C (it allocates).
 			(oracle, presses) = if input.controls.key_pressed(KeyC) {
-				(Cull.cull(shot, bounds({})).lists.fold(0.U32, |n, l| n + l.len().to_u32_wrap()), checks + 1)
+				(Cull.cull(shot, bounds(shapes)).lists.fold(0.U32, |n, l| n + l.len().to_u32_wrap()), checks + 1)
 			} else {
 				(cpu, checks)
 			}
@@ -195,7 +197,7 @@ frame_step = |play, input| {
 				.finish()
 			{
 				solid: pass,
-				gpu: On({ store: stepped, compiled, meshes, pipeline, args, group0, group1, group2 }),
+				gpu: On({ store: stepped, compiled, meshes, pipeline, args, group0, group1, group2, shapes }),
 				list: computed,
 				size: screen,
 				fly: flown,
@@ -212,7 +214,7 @@ frame_step = |play, input| {
 out : Play -> Frame.Out
 out = |play| RoccoFrame.out(play.solid.commands(), 3, Bool.False)
 
-# Shape `i`: its place in a grid of 91 columns around the origin, and its size.
+# Shape `i`: its place in a grid of `columns` columns around the origin, and its size.
 place : U32 -> { center : Vec3.Vec3, size : F32 }
 place = |i| {
 	col = i % columns
@@ -227,12 +229,14 @@ place = |i| {
 	}
 }
 
-# The bounding sphere of each shape: it holds the sphere, the cylinder and the cube of its size.
-bounds : {} -> List(Cull.Bound)
-bounds = |{}| {
-	var $out = List.with_capacity(count.to_u64())
+# The bounding sphere of each of `n` shapes: it holds the sphere, the cylinder and the cube of
+# its size. `bounds` and the byte lists below take `n` from the running program: with constant
+# inputs only, the compiler makes each list at compile time and puts it in the wasm (20 MB).
+bounds : U32 -> List(Cull.Bound)
+bounds = |n| {
+	var $out = List.with_capacity(n.to_u64())
 	var $i = 0.U32
-	while $i < count {
+	while $i < n {
 		p = place($i)
 		$out = $out.append({ center: p.center, radius: 1.75 * p.size })
 		$i = $i + 1
@@ -244,22 +248,22 @@ le : List(U8), U32 -> List(U8)
 le = |b, w| b.append(w.to_u8_wrap()).append(w.shr_zf_wrap(8).to_u8_wrap()).append(w.shr_zf_wrap(16).to_u8_wrap()).append(w.shr_zf_wrap(24).to_u8_wrap())
 
 # The bounds as the 16-byte records of stream 0 of `cull`.
-bound_bytes : {} -> List(U8)
-bound_bytes = |{}|
-	bounds({}).fold(
-		List.with_capacity(16 * count.to_u64()),
+bound_bytes : U32 -> List(U8)
+bound_bytes = |n|
+	bounds(n).fold(
+		List.with_capacity(16 * n.to_u64()),
 		|l, b| l |> le(b.center.x.to_bits()) |> le(b.center.y.to_bits()) |> le(b.center.z.to_bits()) |> le(b.radius.to_bits()),
 	)
 
 # The 48-byte instance of each shape (position, colour, rotation, sizes, kind 0).
-instance_bytes : {} -> List(U8)
-instance_bytes = |{}| {
-	var $out = List.with_capacity(48 * count.to_u64())
+instance_bytes : U32 -> List(U8)
+instance_bytes = |n| {
+	var $out = List.with_capacity(48 * n.to_u64())
 	var $i = 0.U32
-	while $i < count {
+	while $i < n {
 		p = place($i)
 		red = ($i % columns) * 255 // columns
-		blue = ($i // columns) * 255 // (count // columns + 1)
+		blue = ($i // columns) * 255 // (n // columns + 1)
 		colour = 0xFF00_0000 + red + 0x100 * 180 + 0x10000 * blue
 		words = [p.center.x.to_bits(), p.center.y.to_bits(), p.center.z.to_bits(), colour, 0, 0, 0, 0x3F80_0000, p.size.to_bits(), p.size.to_bits(), p.size.to_bits(), 0]
 		$out = words.fold($out, le)
@@ -297,11 +301,20 @@ scene! = |io| {
 			return Ok({})
 		}
 	}
-	match store.current(0) {
-		Ok(bound) => device.write!(bound.buf, 0, bound_bytes({}))?
-		Err(_) => {}
+	# The shapes that stream 0 (16 bytes a shape) holds, at most `count`: a value that only the
+	# running program has (see `bounds`).
+	shapes = match store.current(0) {
+		Ok(bound) => {
+			held = (bound.buf.len // 16).to_u32_wrap().min(count)
+			device.write!(bound.buf, 0, bound_bytes(held))?
+			held
+		}
+		Err(_) => {
+			io.write!(|m| { ..m, note: "cull refused" })
+			return Ok({})
+		}
 	}
-	stored = device.upload!({ usage: [Storage], owner: App }, instance_bytes({}))?
+	stored = device.upload!({ usage: [Storage], owner: App }, instance_bytes(shapes))?
 	list_pipeline = render.pipeline!(Solid.list_shape(Screen))?
 	(l0, l1, l2) = match (made.lists.get(0), made.lists.get(1), made.lists.get(2)) {
 		(Ok(a), Ok(b), Ok(c)) => (a, b, c)
@@ -323,6 +336,7 @@ scene! = |io| {
 		group0: group0.id,
 		group1: group1.id,
 		group2: group2.id,
+		shapes,
 	})
 	io.write!(|m| { ..m, play: { ..m.play, solid: m.play.solid.ready(solid_scene), gpu: on, size } })
 	RoccoGpu.follow_solid!(io, screen, solid_scene, |m, t| { ..m, play: { ..m.play, solid: m.play.solid.retarget(t.target, t.depth), size: t.size } })
