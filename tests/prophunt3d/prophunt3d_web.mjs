@@ -143,7 +143,7 @@ if (RUN !== 'nogpu') {
 
 // A curtain at the start, before the hunter is pushed: some points of a grid over the frame are
 // its dark red (the props are brown, the hit marker is brighter). CI (SwiftShader) shows 12 to 19
-// such points and a local run more, so the bound is 8; with no curtain the count is 0.
+// such points and a local run more, so the bound is 8.
 if (RUN !== 'nogpu') {
   check(await until(async () => (await hud()).curtains === 1, 120000), 'the curtains load');
   await sleep(500);
