@@ -4,6 +4,7 @@
 PACKAGE = "rb-phys-gpu"
 
 MUTANTS = [
+    ("a world above the limit is planned", "GpuBack.roc", "c.capacity > GpuBack.max_capacity", "Bool.False"),
     # Kernels.roc
     ("integrate: a kinematic body coasts", "Kernels.roc", "{ x: b.x, y: b.y, vx: 0.0, vy: 0.0, ox: b.x, oy: b.y }", "{ x: b.x + b.vx * dt, y: b.y + b.vy * dt, vx: b.vx, vy: b.vy, ox: b.x, oy: b.y }"),
     ("integrate: Aim moves a kinematic body", "Kernels.roc", "{ x: b.x, y: b.y, vx: 0.0, vy: 0.0, ox: b.x, oy: b.y }", "if (aim) { x: b.x + dg(5) * dt, y: b.y + dg(6) * dt, vx: dg(5), vy: dg(6), ox: b.x, oy: b.y } else { x: b.x, y: b.y, vx: 0.0, vy: 0.0, ox: b.x, oy: b.y }"),

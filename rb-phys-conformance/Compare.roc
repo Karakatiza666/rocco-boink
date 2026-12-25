@@ -100,6 +100,9 @@ Compare :: [].{
 	## suite's own. `free_pos` (m) and `free_vel` (m/s): scenes with no solver contact, at every
 	## step. `contact_pos`: bodies in contact, at every step; `rest_vel`: their speed at the last
 	## step. `ask`: points and normals. `event_steps`: how many steps an event may move.
+	## On a GPU (AMD RDNA3, web host) the 2D scenes of `Scenes.flat` differ from the CPU executor
+	## by at most 0.000024 m, 0.0005 m/s and nothing in events and asks, so the same numbers hold
+	## there. A pile of many bodies with contacts is chaotic: two runs can end 0.7 m apart.
 	tolerance : { free_pos : F32, free_vel : F32, contact_pos : F32, rest_vel : F32, ask : F32, event_steps : U64 }
 	tolerance = { free_pos: 0.001, free_vel: 0.01, contact_pos: 0.05, rest_vel: 0.05, ask: 0.001, event_steps: 1 }
 

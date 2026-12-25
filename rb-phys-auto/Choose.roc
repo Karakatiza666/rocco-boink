@@ -41,6 +41,14 @@ Choose :: [].{
 		$out
 	}
 
+	## A world of at most this capacity goes to the Worker port also where the GPU fits. Measured
+	## on the web host with an AMD RDNA3 GPU (2D balls in a pile, `Fixed(1)`, 60 Hz, a loaded
+	## machine), in steps of 1000 that miss their frame: with 1000 bodies 8 in the Worker and none
+	## on the GPU, so the Worker, which is exact, comes first; with 2000 bodies 109 in the Worker
+	## and none on the GPU.
+	worker_bodies : U32
+	worker_bodies = 1024
+
 	## The GPU runs a world with no state hash; `GpuBack.plan` refuses the others.
 	gpu_fits : Need, Phys.Caps -> Bool
 	gpu_fits = |need, caps| need.config.hash_every == 0 and Choose.reasons(need, caps).is_empty()
@@ -54,8 +62,9 @@ Choose :: [].{
 				Err(_) => False
 			}
 
-	## The GPU where it loaded and fits, else the Worker where it is open and fits, else the
-	## inline world. `Refused` with the reasons of the inline world when it does not fit either.
+	## The Worker where it is open and fits a world of at most `worker_bodies`. Else the GPU
+	## where it loaded and fits, else the Worker where it is open and fits, else the inline world.
+	## `Refused` with the reasons of the inline world when it does not fit either.
 	pick : Need, Host, Loads -> Try(Pick, [Refused(List(Str))])
 	pick = |need, host, loads| {
 		gpu_ok =
@@ -63,10 +72,12 @@ Choose :: [].{
 				Ok(caps) => Choose.gpu_fits(need, caps)
 				Err(_) => False
 			}
+		worker = Choose.worker_fits(need, host, loads)
+		small = need.config.capacity <= Choose.worker_bodies
 		main = Choose.reasons(need, loads.main)
-		if gpu_ok {
+		if gpu_ok and !(worker and small) {
 			Ok(OnGpu)
-		} else if Choose.worker_fits(need, host, loads) {
+		} else if worker {
 			Ok(OnWorker)
 		} else if main.is_empty() {
 			Ok(OnMain)
@@ -111,7 +122,13 @@ only_main = { gpu: Err(Unavailable), port: Err(Unavailable), main: cpu_caps }
 one : Choose.Need
 one = { config: flat, bodies: [ball] }
 
-expect Choose.pick(one, Web, all_up) == Ok(OnGpu)
+big : Choose.Need
+big = { config: { ..flat, capacity: 2048 }, bodies: [ball] }
+
+expect Choose.pick(one, Web, all_up) == Ok(OnWorker)
+expect Choose.pick(big, Web, all_up) == Ok(OnGpu)
+expect Choose.pick({ ..big, config: { ..flat, capacity: 1024 } }, Web, all_up) == Ok(OnWorker)
+expect Choose.pick({ ..big, config: { ..flat, capacity: 1025 } }, Web, all_up) == Ok(OnGpu)
 expect Choose.pick(one, Web, no_gpu) == Ok(OnWorker)
 expect Choose.pick(one, Linux, no_gpu) == Ok(OnWorker)
 expect Choose.pick(one, Windows, no_gpu) == Ok(OnWorker)

@@ -80,12 +80,24 @@ GpuBack(b, p) :: {
 	## The drives of one slot in one step, summed (push, kick) or last (aim, place).
 	Drive : { slot : U32, flags : U32, fx : F32, fy : F32, ix : F32, iy : F32, avx : F32, avy : F32, amax : F32, px : F32, py : F32 }
 
+	## The largest capacity of a GPU world. Measured on the web host with an AMD RDNA3 GPU (balls in
+	## a 2D pile, one step a turn), the median time from the submit of a step to its end, on a
+	## machine under load: 6 ms with 1000 and 4000 bodies, 10 to 14 ms with 10000, 20 to 42 ms with
+	## 30000 and 80 to 250 ms with 100000 (the higher times under the higher load). No world above
+	## this size runs near a game rate there. From 4000 bodies use `Fixed(2)`: at `Fixed(1)`, 44 of
+	## 1000 steps missed their frame with 4000 bodies and 246 with 10000; at `Fixed(2)`, 3.
+	## With every pose in the result, the readback limit of a frame refuses a smaller world first
+	## (`Phys.admit`: about 32000 bodies at `max_steps` 4).
+	max_capacity : U32
+	max_capacity = 131072
+
 	## The plan of a world, or the reasons why this backend cannot hold it.
 	plan : Phys.Config, GpuBack.Options -> Try(GpuBack.Plan, [Refused(List(Str))])
 	plan = |c, o| {
 		reasons = [
 			(c.dims == D3, "dims: the GPU world is 2D only"),
 			(c.capacity == 0, "capacity: must be 1 or more"),
+			(c.capacity > GpuBack.max_capacity, "capacity: above the limit of the GPU world (max_capacity)"),
 			(o.grid.w < 3 or o.grid.h < 3, "grid: at least 3 by 3 cells"),
 			(o.grid.w.to_u64() * o.grid.h.to_u64() >= 0xFFFF_FFFF, "grid: too many cells"),
 			(!(o.cell > 0.0), "cell: must be above 0"),
@@ -761,6 +773,9 @@ pose_of = |s, body| s.pose(body) ?? xy(-999.0, -999.0)
 events_of : World -> List(Phys.Event)
 events_of = |s| s.fold_events([], |l, e| l.append(e))
 
+expect GpuBack.plan({ ..flat(131072), out: { poses: NoPoses, velocities: Bool.False } }, opts).is_ok()
+expect GpuBack.plan(flat(131073), opts).is_err()
+
 # A ball falls with gravity: after 10 steps of 10 ms, v = -1 and y = 10 - 0.055.
 expect {
 	(r0, b) = add(begin(flat(4), opts), ball(5.0, 10.0, 0.5))
@@ -1073,7 +1088,7 @@ expect {
 
 # The graph of a big world fits the default limits of WebGPU.
 expect {
-	pl = GpuBack.plan({ ..flat(200000), out: { poses: NoPoses, velocities: Bool.False } }, { ..opts, grid: { w: 512, h: 512 } }) ?? crash "plan"
+	pl = GpuBack.plan({ ..flat(131072), out: { poses: NoPoses, velocities: Bool.False } }, { ..opts, grid: { w: 512, h: 512 } }) ?? crash "plan"
 	Rg.check(GpuBack.spec(pl), GpuBack.graph(pl), Rg.default_limits).is_ok()
 }
 
