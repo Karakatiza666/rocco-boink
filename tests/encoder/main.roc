@@ -5,7 +5,7 @@ package
 	[Golden]
 	{
 		core: "../../.tmp/roc-boink/packages/core/main.roc",
-		draw: "../../rb-draw/main.roc",
-		rb: "../../rb-core/main.roc",
+		draw: "../../packages/draw/main.roc",
+		rb: "../../packages/core/main.roc",
 		roc: "nightly-2026-12-16-0107675",
 	}

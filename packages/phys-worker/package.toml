@@ -1,0 +1,4 @@
+description = "Physics backend that runs the CPU world in a Worker, off the main thread"
+tags = ["game", "physics", "worker"]
+license = "UPL-1.0"
+docs = "https://github.com/Karakatiza666/rocconstein/tree/main/packages/phys-worker"

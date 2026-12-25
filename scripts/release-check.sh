@@ -27,7 +27,7 @@ while read -r name url; do
   file=$dist/${url##*/}
   members=$(tar --zstd -tf "$file") || die "cannot list $file"
   grep -qx 'package.toml' <<<"$members" || die "$name: the bundle has no package.toml at its root"
-  tar --zstd -xOf "$file" package.toml | cmp -s - "$name/package.toml" || die "$name: package.toml of the bundle is not $name/package.toml"
+  tar --zstd -xOf "$file" package.toml | cmp -s - "packages/$name/package.toml" || die "$name: package.toml of the bundle is not packages/$name/package.toml"
 done <"$dist/urls.txt"
 echo "ok   every bundle holds the package.toml of its folder"
 core_url=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["roc_boink"]["core_url"])' "$dist/manifest.json")

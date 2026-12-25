@@ -1,4 +1,0 @@
-description = "Particle fluids (SPH) and a 2D grid fluid with dye on the GPU, with CPU twins"
-tags = ["game", "gpu", "fluid"]
-license = "UPL-1.0"
-docs = "https://github.com/Karakatiza666/rocconstein/tree/main/rb-fluid"

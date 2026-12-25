@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Put the roc-boink checkout of .roc-boink-version at .tmp/roc-boink, the path that rb-input and
+# Put the roc-boink checkout of .roc-boink-version at .tmp/roc-boink, the path that
 # the examples name. A second run does nothing; after a new pin it moves the checkout to it.
 # With ROC_BOINK_DIR=/path/to/roc-boink it links that checkout instead, and does not change it.
 set -euo pipefail

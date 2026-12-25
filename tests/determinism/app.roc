@@ -1,6 +1,6 @@
 app [main!] {
-	cpu: "../../rb-phys-cpu/main.roc",
-	math: "../../rocco-math/main.roc",
+	cpu: "../../packages/phys-cpu/main.roc",
+	math: "../../packages/math/main.roc",
 	pf: platform "platform/main.roc",
 	roc: "nightly-2026-12-16-0107675",
 }

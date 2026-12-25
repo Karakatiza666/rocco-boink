@@ -4,8 +4,8 @@
 package
 	[Hunt3]
 	{
-		cpu: "../../../rb-phys-cpu/main.roc",
-		math: "../../../rocco-math/main.roc",
-		phys: "../../../rb-phys/main.roc",
+		cpu: "../../../packages/phys-cpu/main.roc",
+		math: "../../../packages/math/main.roc",
+		phys: "../../../packages/phys/main.roc",
 		roc: "nightly-2026-12-16-0107675",
 	}

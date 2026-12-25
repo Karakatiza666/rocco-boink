@@ -1,4 +1,0 @@
-description = "XPBD grid cloth on the GPU with pins, wind, colliders and a CPU executor"
-tags = ["game", "gpu", "cloth", "simulation"]
-license = "UPL-1.0"
-docs = "https://github.com/Karakatiza666/rocconstein/tree/main/rb-cloth"

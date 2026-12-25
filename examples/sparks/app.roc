@@ -1,11 +1,11 @@
 app [Model, main] {
 	core: "../../.tmp/roc-boink/packages/core/main.roc",
-	draw: "../../rb-draw/main.roc",
-	fx: "../../rb-particles/main.roc",
+	draw: "../../packages/draw/main.roc",
+	fx: "../../packages/particles/main.roc",
 	html: "../../.tmp/roc-boink/packages/html/main.roc",
-	math: "../../rocco-math/main.roc",
+	math: "../../packages/math/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
-	rb: "../../rb-core/main.roc",
+	rb: "../../packages/core/main.roc",
 }
 
 import core.App
@@ -26,8 +26,8 @@ import draw.Sprites
 import fx.Particles
 import math.Math
 
-# A fountain of sparks over three balls that drift: the balls are sprites of rb-draw and
-# mirrors of an rb-particles population, the sparks collide with them, with the walls and
+# A fountain of sparks over three balls that drift: the balls are sprites of draw and
+# mirrors of an particles population, the sparks collide with them, with the walls and
 # with each other on the GPU.
 
 field_w : F32

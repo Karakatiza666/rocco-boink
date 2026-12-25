@@ -77,6 +77,8 @@ def main():
             only = key
     if os.sep in roc:
         roc = os.path.abspath(roc)
+    if only is not None and "packages/" + only in packages:
+        only = "packages/" + only
     if only is not None and only not in packages:
         sys.exit(f"no package {only}; packages: {', '.join(packages)}")
     todo = [(p, m) for p, muts in packages.items() if only in (None, p) for m in muts]

@@ -1,7 +1,7 @@
 # crowd
 
-Two crowds of 600 agents cross a maze to their goals, the demo of `rb-crowd`. The flow field
-and the steering run on the GPU. `Solid.stream_below` of `rb-draw` draws the agents from their
+Two crowds of 600 agents cross a maze to their goals, the demo of `crowd`. The flow field
+and the steering run on the GPU. `Solid.stream_below` of `draw` draws the agents from their
 stream, and the maze is one store of boxes.
 
 | Input | Effect |

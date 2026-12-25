@@ -1,10 +1,10 @@
 app [Model, main] {
 	core: "../../.tmp/roc-boink/packages/core/main.roc",
-	draw: "../../rb-draw/main.roc",
+	draw: "../../packages/draw/main.roc",
 	html: "../../.tmp/roc-boink/packages/html/main.roc",
-	math: "../../rocco-math/main.roc",
+	math: "../../packages/math/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
-	rb: "../../rb-core/main.roc",
+	rb: "../../packages/core/main.roc",
 }
 
 import core.App
@@ -26,7 +26,7 @@ import math.Camera
 import math.Math
 import math.Quat
 
-# Lit meshes in 3D with rb-draw `Solid` (README.md of this folder): a floor, the five built-in
+# Lit meshes in 3D with draw `Solid` (README.md of this folder): a floor, the five built-in
 # meshes that turn, a ring of 240 small cubes that goes round, and in the middle a green cube in
 # front of a larger magenta cube (the depth probe of tests/solid). The camera stands still.
 # Also the other draws of `Solid`: a stream of yellow spheres from a GPU buffer, a cyan flag

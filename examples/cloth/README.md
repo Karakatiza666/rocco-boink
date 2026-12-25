@@ -1,11 +1,11 @@
 # cloth
 
-A curtain of `rb-cloth` (32 by 24 vertices) in a 3D scene of `rb-draw` `Solid`. It hangs from
+A curtain of `cloth` (32 by 24 vertices) in a 3D scene of `draw` `Solid`. It hangs from
 pins on its top row. A gusty wind moves it, and a green ball swings through it.
 
 | Part | Where |
 | --- | --- |
-| The ball | a kinematic body of an `rb-phys` world (`Inline`), driven each step |
+| The ball | a kinematic body of an `phys` world (`Inline`), driven each step |
 | The collider | `Cloth.mirror_all` puts the bodies near the curtain into the cloth each step |
 | The step | `Cloth.step` on the GPU, before the render pass |
 | The draw | `Solid.mesh_stream` with `Cloth.positions`, `Cloth.normals`, `Cloth.indices` |

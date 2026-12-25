@@ -1,0 +1,4 @@
+description = "Draw encoder, sprite batches, lit 3D meshes, debug lines and a 2D HUD"
+tags = ["game", "gpu", "sprites", "render"]
+license = "UPL-1.0"
+docs = "https://github.com/Karakatiza666/rocconstein/tree/main/packages/draw"

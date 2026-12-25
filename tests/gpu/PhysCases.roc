@@ -6,8 +6,8 @@ import rbphys.Sim
 import physgpu.GpuBack
 import Rec
 
-## The cases of rb-phys-gpu: two 2D and two 3D piles with rays, overlaps and a kinematic pusher,
-## every 2D scene of rb-phys-conformance, and its 3D scenes with a kinematic body that moves, a
+## The cases of phys-gpu: two 2D and two 3D piles with rays, overlaps and a kinematic pusher,
+## every 2D scene of phys-conformance, and its 3D scenes with a kinematic body that moves, a
 ## cube on slopes (static and sliding friction) and a flat landing (Move3).
 PhysCases :: [].{}
 
@@ -46,7 +46,7 @@ world = |name, config, options, steps, adds, play| {
 	}
 	graph = GpuBack.graph(GpuBack.plan(config, options) ?? crash "plan")
 	cpu = $rec.executor()
-	Rec.case({ name: "rb-phys-gpu ${name}", faults: cpu.faults().len(), kernels: graph.kernels, buffers: Rec.zeroed(cpu, handles), frames: $frames, extra: "" })
+	Rec.case({ name: "phys-gpu ${name}", faults: cpu.faults().len(), kernels: graph.kernels, buffers: Rec.zeroed(cpu, handles), frames: $frames, extra: "" })
 }
 
 # A pile of circles and boxes on a floor between two walls.

@@ -5,7 +5,7 @@ import rbdraw.Pen
 import fx.Particles
 import Rec
 
-## The cases of rb-particles. The commands are the words of `core.Encoder`, which run.mjs
+## The cases of particles. The commands are the words of `core.Encoder`, which run.mjs
 ## decodes as the hosts do; the buffers are those of the same calls on the CPU executor. Then
 ## run.mjs draws the last particle buffer and reads pixels.
 ParticlesCases :: [].{}
@@ -63,7 +63,7 @@ case = |name, cfg, steps, per_step| {
 	buffers = sizes.map_with_index(|len, i| "{\"id\":${(i + 1).to_str()},\"size\":${len.to_str()}}")
 	frame = "{\"list\":\"${Rec.hex(enc.bytes())}\",\"expect\":${Rec.contents(cpu, ids)}}"
 	extra = ",\"capacity\":${cfg.capacity.to_str()},\"draw\":\"${Rec.hex(draw.bytes())}\",\"drawSource\":\"${Rec.esc(Particles.source)}\""
-	Rec.case({ name: "rb-particles ${name}", faults: cpu.faults().len(), kernels: graph.kernels, buffers, frames: [frame], extra })
+	Rec.case({ name: "particles ${name}", faults: cpu.faults().len(), kernels: graph.kernels, buffers, frames: [frame], extra })
 }
 
 plain : Particles.Config

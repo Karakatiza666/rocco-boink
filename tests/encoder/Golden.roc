@@ -17,7 +17,7 @@ Golden :: [].{
 	}
 }
 
-# Draw's engine methods need a Key that only rb-draw makes, and core's handles (buffers,
+# Draw's engine methods need a Key that only draw makes, and core's handles (buffers,
 # surfaces, pipelines, bind groups) are opaque outside their packages. So each expected list
 # is built from the records of core that take plain numbers (`post`, `draw`, `end_pass`,
 # `f32`, `u32`), and the rest from `u32`, by the layout that the docs of `Encoder` give.

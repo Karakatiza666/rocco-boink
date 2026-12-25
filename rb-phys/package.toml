@@ -1,4 +1,0 @@
-description = "One physics API for CPU, Worker and GPU backends, with snapshots and a state hash"
-tags = ["game", "physics", "determinism"]
-license = "UPL-1.0"
-docs = "https://github.com/Karakatiza666/rocconstein/tree/main/rb-phys"

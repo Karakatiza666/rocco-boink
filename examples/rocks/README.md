@@ -2,8 +2,8 @@
 
 A field of 10,000 rocks that drift and spin, and a turret at the center that fires one shot each
 fixed step (about 1,000 shots in the air). A wave of rocks lives 6 to 8 seconds. When the field
-is empty, the next wave starts. The game uses `rb-core` (`Store`, `Game`), `rb-draw` (`Draw`,
-`Pen`, `Sprites`), `rb-input` (`Mapper`, `Actions`, `Source`) and `rocco-math`.
+is empty, the next wave starts. The game uses `core` (`Store`, `Game`), `draw` (`Draw`,
+`Pen`, `Sprites`), `input` (`Mapper`, `Actions`, `Source`) and `math`.
 
 | Key | Action |
 | --- | --- |

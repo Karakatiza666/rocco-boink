@@ -1,6 +1,6 @@
 # pile
 
-Balls drop into a box and pile up. It shows the physics glue of `rb-game`: `Loop` (the frame
+Balls drop into a box and pile up. It shows the physics glue of `game`: `Loop` (the frame
 order), `Link` (the steps of each world) and `Mirror` (proxies).
 
 | World | Backend | Holds |

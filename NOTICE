@@ -9,6 +9,6 @@ Code from rocco is under the same license:
 
 Files that copy or port rocco code keep that copyright line and a reference to LICENSE:
 
-  rocco-math   Vec3, Quat and Pose from rocco (packages/linalg of
+  math         Vec3, Quat and Pose from rocco (packages/linalg of
                https://github.com/Pixelsprout/rocco-engine, commit a849bb7)
-  rb-phys      port of rocco packages/collide
+  phys         port of rocco packages/collide

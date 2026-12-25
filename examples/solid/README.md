@@ -1,6 +1,6 @@
 # solid
 
-Lit meshes in 3D with `Solid` of `rb-draw`. The entities are in 3D stores of `rb-core`
+Lit meshes in 3D with `Solid` of `draw`. The entities are in 3D stores of `core`
 (`Store.with_capacity3`, `Game.store3`, `Game.spawn3`), and each frame draws them at the 3D pose
 between the last two fixed steps.
 

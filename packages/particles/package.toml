@@ -1,0 +1,4 @@
+description = "Visual-only particles on the GPU with walls, body colliders and particle contact"
+tags = ["game", "gpu", "particles"]
+license = "UPL-1.0"
+docs = "https://github.com/Karakatiza666/rocconstein/tree/main/packages/particles"

@@ -107,7 +107,7 @@ async function replay(c) {
     frames.push(out);
   }
 
-  // The draw of rb-particles: its words on a 100 by 100 target with a white atlas. Every live
+  // The draw of particles: its words on a 100 by 100 target with a white atlas. Every live
   // particle inside the target must light its pixel.
   let draw = null;
   if (c.draw) {

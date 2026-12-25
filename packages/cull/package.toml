@@ -1,0 +1,4 @@
+description = "GPU frustum culling and distance LOD that writes indirect draw arguments"
+tags = ["game", "gpu", "culling", "lod", "wgsl"]
+license = "UPL-1.0"
+docs = "https://github.com/Karakatiza666/rocconstein/tree/main/packages/cull"

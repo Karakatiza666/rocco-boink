@@ -8,16 +8,16 @@
 import glob, hashlib, json, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CORE = "../.tmp/roc-boink/packages/core/main.roc"
-# The app aliases of header.roc, as in the examples. Another folder: its name without `rb-` and `-`.
-ALIASES = {"rb-core": "rb", "rocco-math": "math", "rb-gpu": "rbgpu", "rb-gpu-prims": "prims", "rb-phys-cpu": "cpu",
-           "rb-phys-worker": "worker", "rb-phys-gpu": "gpu", "rb-phys-auto": "auto", "rb-phys-conformance": "conformance",
-           "rb-particles": "fx"}
+CORE = "../../.tmp/roc-boink/packages/core/main.roc"
+# The app aliases of header.roc, as in the examples. Another folder: its name without `-`.
+ALIASES = {"core": "rb", "math": "math", "gpu": "rbgpu", "gpu-prims": "prims", "phys-cpu": "cpu",
+           "phys-worker": "worker", "phys-gpu": "gpu", "phys-auto": "auto", "phys-conformance": "conformance",
+           "particles": "fx"}
 DEP = re.compile(r'"((?:\.\.?/)[^"]*\.roc)"')
 
 
 def packages():
-    return sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(os.path.join(ROOT, "*", "main.roc")))
+    return sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(os.path.join(ROOT, "packages", "*", "main.roc")))
 
 
 def header(text):
@@ -28,12 +28,12 @@ def header(text):
 
 def deps(name):
     out = []
-    for path in DEP.findall(header(open(os.path.join(ROOT, name, "main.roc")).read())):
+    for path in DEP.findall(header(open(os.path.join(ROOT, "packages", name, "main.roc")).read())):
         if path == CORE:
             continue
         m = re.fullmatch(r"\.\./([^/]+)/main\.roc", path)
         if not m or m.group(1) not in packages():
-            sys.exit(f"release-order: {name}/main.roc: the dependency {path} is not a package of this repo or roc-boink's core")
+            sys.exit(f"release-order: packages/{name}/main.roc: the dependency {path} is not a package of this repo or roc-boink's core")
         out.append(m.group(1))
     return out
 
@@ -81,12 +81,12 @@ def rewrite(main, core, urls_file):
 
 
 def exposed(name):
-    m = re.search(r"package\s*\[([^\]]*)\]", header(open(os.path.join(ROOT, name, "main.roc")).read()))
+    m = re.search(r"package\s*\[([^\]]*)\]", header(open(os.path.join(ROOT, "packages", name, "main.roc")).read()))
     return [s.strip() for s in m.group(1).split(",") if s.strip()]
 
 
 def alias(name):
-    return ALIASES.get(name, name.removeprefix("rb-").replace("-", ""))
+    return ALIASES.get(name, name.replace("-", ""))
 
 
 def manifest(new, version, commit, run, roc, base, core, html, web, boink_commit):
@@ -150,7 +150,7 @@ def examples(tree, dist):
         b = re.fullmatch(r"(?:\.\./)+\.tmp/roc-boink/(.+)", path)
         if b and b.group(1) in fixed:
             return f'"{fixed[b.group(1)]}"'
-        p = re.fullmatch(r"(?:\.\./)+([^/]+)/main\.roc", path)
+        p = re.fullmatch(r"(?:\.\./)+packages/([^/]+)/main\.roc", path)
         if p and p.group(1) in known:
             return f'"{known[p.group(1)]}"'
         return m.group(0)

@@ -1,9 +1,9 @@
 app [Model, main] {
 	core: "../../.tmp/roc-boink/packages/core/main.roc",
-	draw: "../../rb-draw/main.roc",
-	fluid: "../../rb-fluid/main.roc",
+	draw: "../../packages/draw/main.roc",
+	fluid: "../../packages/fluid/main.roc",
 	html: "../../.tmp/roc-boink/packages/html/main.roc",
-	math: "../../rocco-math/main.roc",
+	math: "../../packages/math/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
 }
 
@@ -23,8 +23,8 @@ import fluid.Smoke
 import math.Math
 
 # Smoke in a box, on a grid of 320 by 240 cells that lives on the GPU: two jets rise from the
-# floor, and a drag of the pointer pushes the smoke and paints it (rb-fluid `Smoke`, drawn by
-# rb-draw `Field`).
+# floor, and a drag of the pointer pushes the smoke and paints it (fluid `Smoke`, drawn by
+# draw `Field`).
 
 cols : U32
 cols = 320

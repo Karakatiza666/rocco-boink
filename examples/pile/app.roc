@@ -1,13 +1,13 @@
 app [Model, main] {
 	core: "../../.tmp/roc-boink/packages/core/main.roc",
-	cpu: "../../rb-phys-cpu/main.roc",
-	draw: "../../rb-draw/main.roc",
-	game: "../../rb-game/main.roc",
+	cpu: "../../packages/phys-cpu/main.roc",
+	draw: "../../packages/draw/main.roc",
+	game: "../../packages/game/main.roc",
 	html: "../../.tmp/roc-boink/packages/html/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
-	phys: "../../rb-phys/main.roc",
-	rb: "../../rb-core/main.roc",
-	worker: "../../rb-phys-worker/main.roc",
+	phys: "../../packages/phys/main.roc",
+	rb: "../../packages/core/main.roc",
+	worker: "../../packages/phys-worker/main.roc",
 }
 
 import core.App

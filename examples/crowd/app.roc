@@ -1,12 +1,12 @@
 app [Model, main] {
 	core: "../../.tmp/roc-boink/packages/core/main.roc",
-	crowd: "../../rb-crowd/main.roc",
-	draw: "../../rb-draw/main.roc",
+	crowd: "../../packages/crowd/main.roc",
+	draw: "../../packages/draw/main.roc",
 	html: "../../.tmp/roc-boink/packages/html/main.roc",
-	math: "../../rocco-math/main.roc",
+	math: "../../packages/math/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
-	rb: "../../rb-core/main.roc",
-	rbgpu: "../../rb-gpu/main.roc",
+	rb: "../../packages/core/main.roc",
+	rbgpu: "../../packages/gpu/main.roc",
 }
 
 import core.App
@@ -29,7 +29,7 @@ import crowd.Field
 import crowd.Settle
 import crowd.Steer
 
-# Two crowds of rb-crowd cross a maze to their goals (README.md of this folder). The field and
+# Two crowds of crowd cross a maze to their goals (README.md of this folder). The field and
 # the agents are steered on the GPU; the agents are drawn from their stream with `Solid`, the
 # maze is one store of boxes. The grid lies in the xy plane and the camera looks down z, so the
 # stream layout `Xy` needs no other mapping.

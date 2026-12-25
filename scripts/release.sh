@@ -12,7 +12,7 @@
 # BOINK_DIR=DIR takes roc-boink's urls.txt and bundles from a local release folder (a dry run)
 # and not from the directory of CORE_URL. ROC=/path/to/roc, default tools/roc/roc.
 #
-# Every folder with a main.roc is one bundle, `<folder>-<hash>.tar.zst`. A folder with no
+# Every folder of packages/ with a main.roc is one bundle, `<folder>-<hash>.tar.zst`. A folder with no
 # main.roc (a stub) is not released. The bundles are made in dependency order, and each
 # relative dependency in a header becomes the URL of the bundle made before it; the path to
 # roc-boink's core becomes CORE_URL. So a release has one core URL.
@@ -84,9 +84,9 @@ for name in $order; do
   mkdir -p "$dir"
   # The sources (modules and the WGSL they import), the license files and package.toml.
   # bundle() puts every file at the root of the archive, where Talon reads package.toml.
-  find "$name" -maxdepth 1 -type f \( -name '*.roc' -o -name '*.wgsl' -o -name LICENSE \) -exec cp {} "$dir/" \;
+  find "packages/$name" -maxdepth 1 -type f \( -name '*.roc' -o -name '*.wgsl' -o -name LICENSE \) -exec cp {} "$dir/" \;
   [ -f "$dir/LICENSE" ] || cp LICENSE "$dir/"
-  cp NOTICE "$name/package.toml" "$dir/"
+  cp NOTICE "packages/$name/package.toml" "$dir/"
   python3 -I scripts/release-order.py rewrite "$dir/main.roc" "$core_url" "$new/urls.txt" || die "the header of $name"
   file=$(bundle "$name")
   echo "$name $base/$file" >>"$new/urls.txt"

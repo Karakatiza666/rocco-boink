@@ -1,18 +1,18 @@
 app [Model, main] {
-	auto: "../../rb-phys-auto/main.roc",
+	auto: "../../packages/phys-auto/main.roc",
 	core: "../../.tmp/roc-boink/packages/core/main.roc",
-	cpu: "../../rb-phys-cpu/main.roc",
-	draw: "../../rb-draw/main.roc",
-	game: "../../rb-game/main.roc",
-	gpu: "../../rb-phys-gpu/main.roc",
+	cpu: "../../packages/phys-cpu/main.roc",
+	draw: "../../packages/draw/main.roc",
+	game: "../../packages/game/main.roc",
+	gpu: "../../packages/phys-gpu/main.roc",
 	html: "../../.tmp/roc-boink/packages/html/main.roc",
 	hunt: "hunt/main.roc",
-	input: "../../rb-input/main.roc",
-	math: "../../rocco-math/main.roc",
+	input: "../../packages/input/main.roc",
+	math: "../../packages/math/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
-	phys: "../../rb-phys/main.roc",
-	rb: "../../rb-core/main.roc",
-	worker: "../../rb-phys-worker/main.roc",
+	phys: "../../packages/phys/main.roc",
+	rb: "../../packages/core/main.roc",
+	worker: "../../packages/phys-worker/main.roc",
 }
 
 import auto.Auto

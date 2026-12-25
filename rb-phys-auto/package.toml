@@ -1,4 +1,0 @@
-description = "Chooses the GPU, Worker or inline CPU physics backend at run time"
-tags = ["game", "physics"]
-license = "UPL-1.0"
-docs = "https://github.com/Karakatiza666/rocconstein/tree/main/rb-phys-auto"

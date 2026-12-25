@@ -1,4 +1,4 @@
-# The engine token of rb-draw (doc 3 rule P5) across a package boundary: a user package that
+# The engine token of draw (doc 3 rule P5) across a package boundary: a user package that
 # calls an engine method of `Pen` must fail `roc check`, with the expected error; a package that
 # only draws must pass. Run: python3 -I tests/p5/run.py [--roc PATH]. Exits 1 on a wrong result.
 import os, subprocess, sys

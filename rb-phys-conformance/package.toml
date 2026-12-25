@@ -1,4 +1,0 @@
-description = "Test suite that a physics backend of rb-phys must pass to be a drop-in"
-tags = ["physics", "testing"]
-license = "UPL-1.0"
-docs = "https://github.com/Karakatiza666/rocconstein/tree/main/rb-phys-conformance"

@@ -3,7 +3,7 @@ import math.Camera
 import cull.Cull
 import Rec
 
-## The cases of rb-cull: a field of instances seen by a camera that flies over it.
+## The cases of cull: a field of instances seen by a camera that flies over it.
 CullCases :: [].{}
 
 meshes : List(Cull.Mesh)
@@ -55,7 +55,7 @@ flight = |name, capacity, count, spread, steps| {
 		$step = $step + 1
 	}
 	cpu = $rec.executor()
-	Rec.case({ name: "rb-cull ${name}", faults: cpu.faults().len(), kernels: graph.kernels, buffers: Rec.zeroed(cpu, ids), frames: $frames, extra: "" })
+	Rec.case({ name: "cull ${name}", faults: cpu.faults().len(), kernels: graph.kernels, buffers: Rec.zeroed(cpu, ids), frames: $frames, extra: "" })
 }
 
 expect {

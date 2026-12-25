@@ -104,16 +104,21 @@ def check_file(path):
 
 
 def folders():
-    return sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(os.path.join(ROOT, "*", "main.roc")))
+    return sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(os.path.join(ROOT, "packages", "*", "main.roc")))
 
 
 def check_all():
     bad = []
     for d in folders():
-        bad += [f"{d}/package.toml: {b}" for b in check_file(os.path.join(ROOT, d, "package.toml"))]
-    for p in glob.glob(os.path.join(ROOT, "*", "package.toml")):
+        bad += [f"packages/{d}/package.toml: {b}" for b in check_file(os.path.join(ROOT, "packages", d, "package.toml"))]
+    for p in glob.glob(os.path.join(ROOT, "packages", "*", "package.toml")):
         if os.path.basename(os.path.dirname(p)) not in folders():
             bad.append(f"{os.path.relpath(p, ROOT)}: a folder with no main.roc is not released")
+    for d in folders():
+        want = f'docs = "{REPO}tree/main/packages/{d}"'
+        path = os.path.join(ROOT, "packages", d, "package.toml")
+        if os.path.isfile(path) and want not in open(path, encoding="utf-8").read().splitlines():
+            bad.append(f"packages/{d}/package.toml: must have the line {want}")
     for b in bad:
         print(f"package-toml: {b}", file=sys.stderr)
     if bad:
@@ -122,7 +127,7 @@ def check_all():
 
 
 def self_test():
-    good = open(os.path.join(ROOT, "rb-core", "package.toml"), "rb").read().decode()
+    good = open(os.path.join(ROOT, "packages", "core", "package.toml"), "rb").read().decode()
     assert not check_text(good.encode()), check_text(good.encode())
 
     def sub(old, new):

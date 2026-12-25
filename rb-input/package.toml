@@ -1,4 +1,0 @@
-description = "Input actions with bindings, contexts, modifiers and rebinding, for any engine"
-tags = ["game", "input", "keyboard", "mouse"]
-license = "UPL-1.0"
-docs = "https://github.com/Karakatiza666/rocconstein/tree/main/rb-input"

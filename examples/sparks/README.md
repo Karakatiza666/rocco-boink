@@ -1,8 +1,8 @@
 # sparks
 
-A fountain of up to 8,192 sparks (the browser check uses 2,048) over three drifting balls, the demo of `rb-particles`. The sparks
+A fountain of up to 8,192 sparks (the browser check uses 2,048) over three drifting balls, the demo of `particles`. The sparks
 live and collide on the GPU: with the balls (as mirrors), the walls and each other. The balls
-are sprites of `rb-draw`.
+are sprites of `draw`.
 
 It needs a roc-boink checkout with its web host built at `.tmp/roc-boink` of this repository:
 

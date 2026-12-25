@@ -1,8 +1,8 @@
 # phys: a physics world in a Worker
 
-Balls fall on a slab. The world of `rb-phys` runs in a Worker service (`rb-phys-worker`:
+Balls fall on a slab. The world of `phys` runs in a Worker service (`phys-worker`:
 `Port` on the main thread, `Service` in the Worker). A second world runs the same script on the
-main thread (`Inline` of `rb-phys-cpu`). Each step compares the hash of the world and the pose
+main thread (`Inline` of `phys-cpu`). Each step compares the hash of the world and the pose
 of a ball, and the page shows the count of steps that differ.
 
 ## What it needs

@@ -1,0 +1,4 @@
+description = "Flow fields and steering for up to 8,192 agents on a 2D grid, on the GPU"
+tags = ["game", "gpu", "pathfinding"]
+license = "UPL-1.0"
+docs = "https://github.com/Karakatiza666/rocconstein/tree/main/packages/crowd"

@@ -4,7 +4,7 @@ import crowd.Field
 import crowd.Steer
 import Rec
 
-## The cases of rb-crowd steering: agents that follow the flow field of `Field` over a maze.
+## The cases of crowd steering: agents that follow the flow field of `Field` over a maze.
 SteerCases :: [].{}
 
 maze : U32, U32 -> List(U32)
@@ -81,7 +81,7 @@ steer = |name, width, height, count, align, cohere, steps| {
 		$step = $step + 1
 	}
 	cpu = $rec.executor()
-	Rec.case({ name: "rb-crowd steer ${name}", faults: cpu.faults().len(), kernels: p.graph.kernels, buffers: Rec.zeroed(cpu, ids), frames: $frames, extra: "" })
+	Rec.case({ name: "crowd steer ${name}", faults: cpu.faults().len(), kernels: p.graph.kernels, buffers: Rec.zeroed(cpu, ids), frames: $frames, extra: "" })
 }
 
 expect {

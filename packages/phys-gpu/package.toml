@@ -1,0 +1,4 @@
+description = "GPU physics backend for 2D or 3D bodies, with a Roc twin of each kernel"
+tags = ["game", "physics", "gpu"]
+license = "UPL-1.0"
+docs = "https://github.com/Karakatiza666/rocconstein/tree/main/packages/phys-gpu"

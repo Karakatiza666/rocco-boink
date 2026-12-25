@@ -3,7 +3,7 @@ import rbgpu.Rg
 import cloth.Cloth
 import Rec
 
-## The cases of rb-cloth: a curtain with a sphere, a capsule and a box collider, wind, and a pin
+## The cases of cloth: a curtain with a sphere, a capsule and a box collider, wind, and a pin
 ## that is released and set again.
 ClothCases :: [].{}
 
@@ -40,7 +40,7 @@ curtain = |name, cfg, steps| {
 		$step = $step + 1
 	}
 	cpu = $rec.executor()
-	Rec.case({ name: "rb-cloth ${name}", faults: cpu.faults().len(), kernels: graph.kernels, buffers: Rec.zeroed(cpu, ids), frames: $frames, extra: "" })
+	Rec.case({ name: "cloth ${name}", faults: cpu.faults().len(), kernels: graph.kernels, buffers: Rec.zeroed(cpu, ids), frames: $frames, extra: "" })
 }
 
 expect {

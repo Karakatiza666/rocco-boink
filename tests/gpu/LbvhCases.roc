@@ -7,7 +7,7 @@ import prims.Scan
 import prims.Sort
 import Rec
 
-## The cases of the LBVH of rb-gpu-prims: builds of several box sets with ray and box queries, and
+## The cases of the LBVH of gpu-prims: builds of several box sets with ray and box queries, and
 ## a refit on a tree with boxes that moved.
 LbvhCases :: [].{}
 
@@ -107,7 +107,7 @@ emit = |name, capacity, cap, graph, boxes, rays, queries, tree| {
 			Ok(c) => cpu.bytes_of(c.buf)
 			Err(_) => []
 		}
-	text = Rec.case({ name: "rb-gpu-prims lbvh ${name}", faults: cpu.faults().len(), kernels: graph.kernels, buffers: Rec.filled(cpu5, handles), frames: [rec.frame(handles)], extra: "" })
+	text = Rec.case({ name: "gpu-prims lbvh ${name}", faults: cpu.faults().len(), kernels: graph.kernels, buffers: Rec.filled(cpu5, handles), frames: [rec.frame(handles)], extra: "" })
 	(text, [cur(5), cur(6), cur(7)])
 }
 

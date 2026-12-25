@@ -7,7 +7,7 @@ MATH, SMALL, LARGE = 432, 90, 300
 
 def where(i):
     if i < MATH:
-        return f"math word {i} (rocco-math Golden.words)"
+        return f"math word {i} (math Golden.words)"
     if i < MATH + SMALL:
         return f"small scene, step {i - MATH + 1}"
     return f"large scene, step {i - MATH - SMALL + 1}"

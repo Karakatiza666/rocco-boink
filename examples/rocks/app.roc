@@ -1,11 +1,11 @@
 app [Model, main] {
 	core: "../../.tmp/roc-boink/packages/core/main.roc",
-	draw: "../../rb-draw/main.roc",
+	draw: "../../packages/draw/main.roc",
 	html: "../../.tmp/roc-boink/packages/html/main.roc",
-	input: "../../rb-input/main.roc",
-	math: "../../rocco-math/main.roc",
+	input: "../../packages/input/main.roc",
+	math: "../../packages/math/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
-	rb: "../../rb-core/main.roc",
+	rb: "../../packages/core/main.roc",
 }
 
 import core.App

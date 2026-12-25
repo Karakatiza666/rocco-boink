@@ -1,4 +1,0 @@
-description = "Vectors, quaternions, matrices and cameras; trig with the same result bits on all targets"
-tags = ["math", "vector", "quaternion", "determinism"]
-license = "UPL-1.0"
-docs = "https://github.com/Karakatiza666/rocconstein/tree/main/rocco-math"

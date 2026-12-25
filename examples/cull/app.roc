@@ -1,11 +1,11 @@
 app [Model, main] {
 	core: "../../.tmp/roc-boink/packages/core/main.roc",
-	cull: "../../rb-cull/main.roc",
-	draw: "../../rb-draw/main.roc",
+	cull: "../../packages/cull/main.roc",
+	draw: "../../packages/draw/main.roc",
 	html: "../../.tmp/roc-boink/packages/html/main.roc",
-	math: "../../rocco-math/main.roc",
+	math: "../../packages/math/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
-	rbgpu: "../../rb-gpu/main.roc",
+	rbgpu: "../../packages/gpu/main.roc",
 }
 
 import core.App
@@ -28,7 +28,7 @@ import math.Math
 import math.Vec3
 
 # GPU frustum culling with indirect draws (README.md of this folder): 262,144 shapes in a field,
-# culled by `rb-cull` against the camera frustum, with one LOD by distance (spheres near,
+# culled by `cull` against the camera frustum, with one LOD by distance (spheres near,
 # cylinders, then cubes). The culling writes the arguments of one indirect draw for each LOD;
 # the CPU never names the count in a draw. The counts are read back one step late for the page.
 
@@ -246,7 +246,7 @@ bounds = |{}| {
 le : List(U8), U32 -> List(U8)
 le = |b, w| b.append(w.to_u8_wrap()).append(w.shr_zf_wrap(8).to_u8_wrap()).append(w.shr_zf_wrap(16).to_u8_wrap()).append(w.shr_zf_wrap(24).to_u8_wrap())
 
-# The bounds as the 16-byte records of stream 0 of `rb-cull`.
+# The bounds as the 16-byte records of stream 0 of `cull`.
 bound_bytes : {} -> List(U8)
 bound_bytes = |{}|
 	bounds({}).fold(

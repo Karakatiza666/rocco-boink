@@ -6,8 +6,8 @@ A hit on a real prop costs one point of the hunter's 10. A bot plays the hider: 
 and locks in place (a locked hider stops).
 
 The rules are in the package `examples/prophunt/hunt` (`Hunt`, and `Net`, a loopback channel
-with a delay). The game uses `rb-game` (`Loop`, `Link`, `Mirror`), `rb-phys`, `rb-phys-auto`,
-`rb-phys-gpu`, `rb-draw` and `rb-input`.
+with a delay). The game uses `game` (`Loop`, `Link`, `Mirror`), `phys`, `phys-auto`,
+`phys-gpu`, `draw` and `input`.
 
 | Key | Action |
 | --- | --- |

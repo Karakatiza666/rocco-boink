@@ -1,0 +1,4 @@
+description = "Fixed-step game loop that orders physics and mirrors bodies between worlds"
+tags = ["game", "physics", "game-loop"]
+license = "UPL-1.0"
+docs = "https://github.com/Karakatiza666/rocconstein/tree/main/packages/game"

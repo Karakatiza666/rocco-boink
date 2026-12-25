@@ -1,4 +1,0 @@
-description = "Deterministic 3D physics on the CPU: bodies, static meshes, characters and bullets"
-tags = ["game", "physics", "collision"]
-license = "UPL-1.0"
-docs = "https://github.com/Karakatiza666/rocconstein/tree/main/rb-phys-cpu"

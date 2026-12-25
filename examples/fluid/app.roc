@@ -1,11 +1,11 @@
 app [Model, main] {
 	core: "../../.tmp/roc-boink/packages/core/main.roc",
-	draw: "../../rb-draw/main.roc",
-	fluid: "../../rb-fluid/main.roc",
+	draw: "../../packages/draw/main.roc",
+	fluid: "../../packages/fluid/main.roc",
 	html: "../../.tmp/roc-boink/packages/html/main.roc",
-	math: "../../rocco-math/main.roc",
+	math: "../../packages/math/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
-	rb: "../../rb-core/main.roc",
+	rb: "../../packages/core/main.roc",
 }
 
 import core.App
@@ -24,7 +24,7 @@ import draw.Solid
 import fluid.Sph
 import math.Camera
 
-# A dam break in a tank: a block of water particles of `rb-fluid` (`Sph`) falls and flows on the
+# A dam break in a tank: a block of water particles of `fluid` (`Sph`) falls and flows on the
 # GPU, and a red ball, a gameplay object on the CPU, sweeps through it as a sphere collider. The
 # particles draw as spheres from the simulation's buffer with `Solid.stream`; nothing is read
 # back.

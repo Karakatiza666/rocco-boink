@@ -3,7 +3,7 @@
 package
 	[Field]
 	{
-		prims: "../../../rb-gpu-prims/main.roc",
-		rbgpu: "../../../rb-gpu/main.roc",
+		prims: "../../../packages/gpu-prims/main.roc",
+		rbgpu: "../../../packages/gpu/main.roc",
 		roc: "nightly-2026-12-16-0107675",
 	}

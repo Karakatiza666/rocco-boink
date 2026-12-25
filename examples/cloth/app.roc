@@ -1,13 +1,13 @@
 app [Model, main] {
-	cloth: "../../rb-cloth/main.roc",
+	cloth: "../../packages/cloth/main.roc",
 	core: "../../.tmp/roc-boink/packages/core/main.roc",
-	cpu: "../../rb-phys-cpu/main.roc",
-	draw: "../../rb-draw/main.roc",
+	cpu: "../../packages/phys-cpu/main.roc",
+	draw: "../../packages/draw/main.roc",
 	html: "../../.tmp/roc-boink/packages/html/main.roc",
-	math: "../../rocco-math/main.roc",
+	math: "../../packages/math/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
-	phys: "../../rb-phys/main.roc",
-	rb: "../../rb-core/main.roc",
+	phys: "../../packages/phys/main.roc",
+	rb: "../../packages/core/main.roc",
 }
 
 import cloth.Cloth
@@ -30,8 +30,8 @@ import phys.Phys
 import phys.Sim
 import rb.Store
 
-# A curtain of `rb-cloth` in a 3D scene (README.md of this folder): pinned at the top, moved
-# by a gusty wind, and pushed by a ball. The ball is a kinematic body of an `rb-phys` world;
+# A curtain of `cloth` in a 3D scene (README.md of this folder): pinned at the top, moved
+# by a gusty wind, and pushed by a ball. The ball is a kinematic body of an `phys` world;
 # the cloth mirrors it each step (`Cloth.mirror_all`). The cloth steps on the GPU, and
 # `Solid.mesh_stream` draws its position and normal buffers. One step a frame.
 

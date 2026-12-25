@@ -1,0 +1,4 @@
+description = "GPU reduce, scan, compaction, grid, sort and linear BVH kernels, each with a Roc twin"
+tags = ["gpu", "compute", "wgsl", "sort"]
+license = "UPL-1.0"
+docs = "https://github.com/Karakatiza666/rocconstein/tree/main/packages/gpu-prims"

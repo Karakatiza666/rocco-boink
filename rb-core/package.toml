@@ -1,4 +1,0 @@
-description = "Entity stores, a fixed-step game spec and rules for answers that arrive later"
-tags = ["game", "ecs", "entities", "fixed-step"]
-license = "UPL-1.0"
-docs = "https://github.com/Karakatiza666/rocconstein/tree/main/rb-core"

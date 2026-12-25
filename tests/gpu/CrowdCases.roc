@@ -2,7 +2,7 @@ import rbgpu.Cpu
 import crowd.Field
 import Rec
 
-## The cases of rb-crowd: flow fields over a maze with costs, with 1 and 2 goal sets, whose goal
+## The cases of crowd: flow fields over a maze with costs, with 1 and 2 goal sets, whose goal
 ## moves and restarts the field half way.
 CrowdCases :: [].{}
 
@@ -61,7 +61,7 @@ flow = |name, width, height, sets, iterations, steps| {
 		$step = $step + 1
 	}
 	cpu = $rec.executor()
-	Rec.case({ name: "rb-crowd ${name}", faults: cpu.faults().len(), kernels: p.graph.kernels, buffers: Rec.zeroed(cpu, ids), frames: $frames, extra: "" })
+	Rec.case({ name: "crowd ${name}", faults: cpu.faults().len(), kernels: p.graph.kernels, buffers: Rec.zeroed(cpu, ids), frames: $frames, extra: "" })
 }
 
 expect {

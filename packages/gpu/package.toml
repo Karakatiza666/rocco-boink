@@ -1,0 +1,4 @@
+description = "GPU streams and compute graphs, with a CPU executor that runs the same graph"
+tags = ["gpu", "compute", "webgpu", "game"]
+license = "UPL-1.0"
+docs = "https://github.com/Karakatiza666/rocconstein/tree/main/packages/gpu"

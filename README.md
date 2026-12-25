@@ -11,34 +11,34 @@ Sound, asset packs and build-time lint are not built yet. No release is publishe
 
 | Area | Packages | What you get |
 | --- | --- | --- |
-| Deterministic simulation | `rb-core`, `rb-game`, `rb-phys`, `rb-phys-cpu`, `rocco-math` | fixed steps, the same result bits from the CPU world on x86_64, aarch64 and wasm32, snapshots and a state hash |
-| Lockstep | `rb-phys` | a `Lockstep` sync mode that accepts only an exact backend for a gameplay world |
-| Physics backends | `rb-phys-cpu`, `rb-phys-worker`, `rb-phys-gpu`, `rb-phys-auto` | one API, with a conformance suite in `rb-phys-conformance` |
-| GPU compute | `rb-gpu`, `rb-gpu-prims` | compute graphs, sort, scan, grid and linear BVH; each WGSL kernel has a Roc twin |
-| GPU effects and crowds | `rb-particles`, `rb-cloth`, `rb-fluid`, `rb-crowd`, `rb-cull` | particles, cloth, fluids, flow-field crowds, culling and LOD |
-| Drawing | `rb-draw` | sprites, lit 3D meshes, debug lines and a 2D HUD |
-| Input | `rb-input` | actions, contexts, modifiers and rebinding |
+| Deterministic simulation | `core`, `game`, `phys`, `phys-cpu`, `math` | fixed steps, the same result bits from the CPU world on x86_64, aarch64 and wasm32, snapshots and a state hash |
+| Lockstep | `phys` | a `Lockstep` sync mode that accepts only an exact backend for a gameplay world |
+| Physics backends | `phys-cpu`, `phys-worker`, `phys-gpu`, `phys-auto` | one API, with a conformance suite in `phys-conformance` |
+| GPU compute | `gpu`, `gpu-prims` | compute graphs, sort, scan, grid and linear BVH; each WGSL kernel has a Roc twin |
+| GPU effects and crowds | `particles`, `cloth`, `fluid`, `crowd`, `cull` | particles, cloth, fluids, flow-field crowds, culling and LOD |
+| Drawing | `draw` | sprites, lit 3D meshes, debug lines and a 2D HUD |
+| Input | `input` | actions, contexts, modifiers and rebinding |
 
 ## rocco-engine
 
-`rocco-math` has the same `Vec3`, `Quat` and `Pose` record shapes as `linalg` of rocco-engine.
+`math` has the same `Vec3`, `Quat` and `Pose` record shapes as `linalg` of rocco-engine.
 The records are structural, so values pass between the two with no conversion.
 
 | rocco-engine package | In rocconstein | Relation |
 | --- | --- | --- |
-| `linalg` | `rocco-math` | same `Vec3`, `Quat` and `Pose` shapes. Adds `Vec2`, `Vec4`, `Mat3`, `Mat4`, std140 packers and `sin`, `cos`, `atan2`, `sqrt` with the same bits on every target |
-| `camera` | `rocco-math` (`Camera`, `Frustum`) | a perspective camera with culling planes; `look_at`, `orbit_step` and `project` follow the names of rocco |
-| `collide` | `rb-phys`, `rb-phys-cpu` | `rb-phys` holds a port of code from `collide`; the CPU backend adds a 3D world of bodies with contacts |
-| `controller` | `rb-phys-cpu` | characters in the physics world |
-| `mesh` | none | `rb-assets` is not built |
+| `linalg` | `math` | same `Vec3`, `Quat` and `Pose` shapes. Adds `Vec2`, `Vec4`, `Mat3`, `Mat4`, std140 packers and `sin`, `cos`, `atan2`, `sqrt` with the same bits on every target |
+| `camera` | `math` (`Camera`, `Frustum`) | a perspective camera with culling planes; `look_at`, `orbit_step` and `project` follow the names of rocco |
+| `collide` | `phys`, `phys-cpu` | `phys` holds a port of code from `collide`; the CPU backend adds a 3D world of bodies with contacts |
+| `controller` | `phys-cpu` | characters in the physics world |
+| `mesh` | none | `assets` is not built |
 | `stream` | none | |
-| `ui` | none | `rb-draw` has a 2D HUD, not a widget set |
+| `ui` | none | `draw` has a 2D HUD, not a widget set |
 
 Limits today:
 
 - No test builds rocco-engine and rocconstein packages in one app yet.
 - rocco-engine v0.18.0 is built with Roc `0.1.0`. rocconstein uses the nightly in `.roc-version`.
-- `rb-draw` and `rb-gpu` write GPU commands as words in the format of the Boink command list. The
+- `draw` and `gpu` write GPU commands as words in the format of the Boink command list. The
   rocco-engine platform does not read these words.
 
 ## Measured capacity
@@ -50,17 +50,17 @@ scenes are those of the examples. A different GPU or driver gives different numb
 
 | Package | Items at 2 ms per step | Scene and settings |
 | --- | --- | --- |
-| `rb-cloth` | about 14,000 vertices | 8 substeps of 1 iteration |
-| `rb-fluid` `Sph` | about 1,100 particles | the dam break of `examples/fluid` |
-| `rb-fluid` `Smoke` | about 80,000 cells | 30 pressure iterations |
-| `rb-crowd` | about 2,500 agents with the field relaxed each step, about 3,000 with a settled field | grid of the same agent density as `examples/crowd`, 8 relax passes |
-| `rb-cull` | 262,144 instances (the limit) | 3 levels of detail |
-| `rb-particles` | about 600,000 particles, about 8,000 with contacts | radius 3, bounds that grow with the count |
-| `Lbvh` of `rb-gpu-prims`, refit and 4,096 rays | about 50,000 boxes | the moving boxes of `examples/rays` |
-| `Lbvh` of `rb-gpu-prims`, build and 4,096 rays | none: 5.6 ms at 1,500 boxes, 10 ms at 8,192, 49 ms at 32,768 | the same |
-| `rb-phys-gpu`, 3D | none: 6 to 7 ms from 64 to 1,000 bodies, 9 ms at 4,000, 16 ms at 10,000 | boxes and spheres that fall between walls, 8 substeps |
+| `cloth` | about 14,000 vertices | 8 substeps of 1 iteration |
+| `fluid` `Sph` | about 1,100 particles | the dam break of `examples/fluid` |
+| `fluid` `Smoke` | about 80,000 cells | 30 pressure iterations |
+| `crowd` | about 2,500 agents with the field relaxed each step, about 3,000 with a settled field | grid of the same agent density as `examples/crowd`, 8 relax passes |
+| `cull` | 262,144 instances (the limit) | 3 levels of detail |
+| `particles` | about 600,000 particles, about 8,000 with contacts | radius 3, bounds that grow with the count |
+| `Lbvh` of `gpu-prims`, refit and 4,096 rays | about 50,000 boxes | the moving boxes of `examples/rays` |
+| `Lbvh` of `gpu-prims`, build and 4,096 rays | none: 5.6 ms at 1,500 boxes, 10 ms at 8,192, 49 ms at 32,768 | the same |
+| `phys-gpu`, 3D | none: 6 to 7 ms from 64 to 1,000 bodies, 9 ms at 4,000, 16 ms at 10,000 | boxes and spheres that fall between walls, 8 substeps |
 
-Most of the time of the `Lbvh` build, and a large part of the time of `Sph` and `rb-crowd`, is the
+Most of the time of the `Lbvh` build, and a large part of the time of `Sph` and `crowd`, is the
 top level of `Scan`: one invocation reads the whole bound buffer. A change of that kernel will
 change these numbers.
 
@@ -84,43 +84,42 @@ roc-boink checkout. This checkout is for tests only.
 
 ## Packages
 
-The `rb-` prefix in folder names will go: the folders will move under `packages/` with shorter
-names.
+Each package is a folder of `packages/`; the names below are the folder names.
 
 | Package | Contents |
 | --- | --- |
-| `rb-core` | entity stores (`Store`, with a track of 3D poses), the fixed-step game spec (`Game`), the latency rules (`Late`) |
-| `rocco-math` | vectors, quaternions, poses, matrices, a camera with its culling planes, std140 packers, and `sin`, `cos`, `atan2`, `sqrt` with the same bits on every target |
-| `rb-draw` | the draw encoder (`Pen`), sprite batches (`Draw`), the sprite pipeline (`Sprites`), lit meshes in 3D with a depth texture (`Solid`), with draws from GPU buffers (streams, cloth meshes, indirect), debug lines and a 2D HUD over the 3D pass, and a buffer of cells drawn as an image (`Field`) |
-| `rb-phys` | one physics API for every backend: `Sim`, the wire format, admission, queries against kept views, snapshots, the state hash (no backend) |
-| `rb-phys-cpu` | the CPU backend of `rb-phys`: a 3D world of spheres, boxes, capsules and static meshes, with characters, bullets, history, corrections, the `Inline` backend and the `Golden` scene with its state hashes |
-| `rb-phys-worker` | the default backend of `rb-phys`: `Port`, which runs the CPU world in a Worker service, and `Service`, the code of that service |
-| `rb-sound` | Stub, not built. Planned: speakers paired by id, gain and pan from a listener. The speaker model stays here. The glue to Boink `Audio` goes to the adapter `roc-boink/rocco` |
-| `rb-assets` | Stub, not built. Planned: asset packs, one load task per pack, handles. The packs and handles stay here. The Boink load tasks go to the adapter `roc-boink/rocco`, and the Boink asset bundling goes to the build plugin `roc-boink/plugin-rocco` |
-| `rb-input` | input actions for keys, mouse buttons and mouse motion (`Mapper`, `Actions`), bindings in contexts with priorities, modifiers and triggers (`Source`), rebinding with conflicts and saved text (`Rebind`) |
-| `rb-game` | the glue to the frame loop of a host (it takes the shapes of the roc-boink frame input): the fixed steps with the physics frame order (`Loop`, `Link`), mirrors of bodies in another world (`Mirror`) and the replay note of `WhenReady` worlds (`Replay`) |
-| `rb-gpu` | GPU stores of streams, compute graphs walked into a command list, their checks, answers through `Late`, and a CPU executor of every graph |
-| `rb-gpu-prims` | GPU primitives for graphs of `rb-gpu`, each with a WGSL kernel and a Roc twin: reduce, exclusive sum, compaction of event records into an event stream, uniform grid build, bitonic sort, stable radix sort, and a linear BVH over boxes (`Lbvh`: a build each step, a refit, and ray and box queries with no stack) |
-| `rb-phys-gpu` | the GPU backend of `rb-phys`: a 2D world of circles and boxes, or a 3D world of spheres and boxes that turn (substeps; the points of each partner and their friction solved together, with mass splitting over partners; kinematic bodies move to their place in the substeps; world options for restitution and linear and angular damping; kinematic bodies carry what stands on them), on a uniform grid, with at most one contact event per slot and step, ray and overlap asks, and results at fixed offsets; each WGSL kernel has a Roc twin, so the same world runs on the CPU executor |
-| `rb-phys-auto` | the backend chosen at run time: `Auto` runs the Worker port for a world of at most 1024 bodies, else the GPU world where a device loaded and the world fits its caps, else the Worker port where its posts reach the frame, else the inline CPU world; `Choose` is the pure rule of that choice |
-| `rb-phys-conformance` | the suite that a backend of `rb-phys` passes to be a drop-in: scripted scenes (the same bits for `Inline`, `Port` and `Auto`; `GpuBack` within named tolerances, 2D and 3D scenes with contacts, with its known differences pinned), latency through a fake host and admission; tests only |
-| `rb-particles` | cosmetic particle populations on `rb-gpu`: a ring of slots, gravity, drag, walls, mirrors of gameplay bodies, contacts through the grid of `rb-gpu-prims`, a draw from the stream, and the same graph on the CPU executor |
-| `rb-cull` | frustum culling and distance LOD of instances on `rb-gpu`: one index list per LOD (compaction of `rb-gpu-prims`) and the arguments of an indirect indexed draw per LOD, so the CPU does not read the count; the same graph on the CPU executor; no occlusion test |
-| `rb-cloth` | a grid of cloth up to 128 by 128 vertices on `rb-gpu`: XPBD stretch, shear and bend constraints, pins, gravity, damping, wind, sphere, capsule and box colliders (also from bodies of a world), a ground plane, normals, and the same graph on the CPU executor; the index buffer of the mesh for `Solid.mesh_stream` |
-| `rb-crowd` | crowds on a 2D grid: flow fields to 1 to 4 goal sets (integer distance relaxation and a direction per cell) with a settle count, and steering of up to 8,192 agents along them (separation, alignment, cohesion, speed limit, walls), on `rb-gpu`, and the same graphs on the CPU executor |
-| `rb-fluid` | particle fluids on `rb-gpu` (`Sph`: density, pressure and viscosity of smoothed particle hydrodynamics through the grid of `rb-gpu-prims`): a ring of slots with block emitters, a box of walls, mirrors of gameplay spheres and boxes as colliders, a 3D or a flat fluid, and the same graph on the CPU executor; the particles draw with `Solid.stream` of `rb-draw`. Also a 2D grid fluid with dye (`Smoke`: stable fluids, pressure by Jacobi turns, on storage buffers), which `Field` of `rb-draw` draws |
-| `rb-author` | Stub, moved. Authoring and asset bundling belong to the roc-boink build plugin `roc-boink/plugin-rocco`, not to this repository |
-| `rb-lint` | Stub, not built. Planned: optional checks of systems. The check is engine-neutral and stays here. Its run at build time goes to `roc-boink/plugin-rocco` |
+| `core` | entity stores (`Store`, with a track of 3D poses), the fixed-step game spec (`Game`), the latency rules (`Late`) |
+| `math` | vectors, quaternions, poses, matrices, a camera with its culling planes, std140 packers, and `sin`, `cos`, `atan2`, `sqrt` with the same bits on every target |
+| `draw` | the draw encoder (`Pen`), sprite batches (`Draw`), the sprite pipeline (`Sprites`), lit meshes in 3D with a depth texture (`Solid`), with draws from GPU buffers (streams, cloth meshes, indirect), debug lines and a 2D HUD over the 3D pass, and a buffer of cells drawn as an image (`Field`) |
+| `phys` | one physics API for every backend: `Sim`, the wire format, admission, queries against kept views, snapshots, the state hash (no backend) |
+| `phys-cpu` | the CPU backend of `phys`: a 3D world of spheres, boxes, capsules and static meshes, with characters, bullets, history, corrections, the `Inline` backend and the `Golden` scene with its state hashes |
+| `phys-worker` | the default backend of `phys`: `Port`, which runs the CPU world in a Worker service, and `Service`, the code of that service |
+| `sound` | Stub, not built. Planned: speakers paired by id, gain and pan from a listener. The speaker model stays here. The glue to Boink `Audio` goes to the adapter `roc-boink/rocco` |
+| `assets` | Stub, not built. Planned: asset packs, one load task per pack, handles. The packs and handles stay here. The Boink load tasks go to the adapter `roc-boink/rocco`, and the Boink asset bundling goes to the build plugin `roc-boink/plugin-rocco` |
+| `input` | input actions for keys, mouse buttons and mouse motion (`Mapper`, `Actions`), bindings in contexts with priorities, modifiers and triggers (`Source`), rebinding with conflicts and saved text (`Rebind`) |
+| `game` | the glue to the frame loop of a host (it takes the shapes of the roc-boink frame input): the fixed steps with the physics frame order (`Loop`, `Link`), mirrors of bodies in another world (`Mirror`) and the replay note of `WhenReady` worlds (`Replay`) |
+| `gpu` | GPU stores of streams, compute graphs walked into a command list, their checks, answers through `Late`, and a CPU executor of every graph |
+| `gpu-prims` | GPU primitives for graphs of `gpu`, each with a WGSL kernel and a Roc twin: reduce, exclusive sum, compaction of event records into an event stream, uniform grid build, bitonic sort, stable radix sort, and a linear BVH over boxes (`Lbvh`: a build each step, a refit, and ray and box queries with no stack) |
+| `phys-gpu` | the GPU backend of `phys`: a 2D world of circles and boxes, or a 3D world of spheres and boxes that turn (substeps; the points of each partner and their friction solved together, with mass splitting over partners; kinematic bodies move to their place in the substeps; world options for restitution and linear and angular damping; kinematic bodies carry what stands on them), on a uniform grid, with at most one contact event per slot and step, ray and overlap asks, and results at fixed offsets; each WGSL kernel has a Roc twin, so the same world runs on the CPU executor |
+| `phys-auto` | the backend chosen at run time: `Auto` runs the Worker port for a world of at most 1024 bodies, else the GPU world where a device loaded and the world fits its caps, else the Worker port where its posts reach the frame, else the inline CPU world; `Choose` is the pure rule of that choice |
+| `phys-conformance` | the suite that a backend of `phys` passes to be a drop-in: scripted scenes (the same bits for `Inline`, `Port` and `Auto`; `GpuBack` within named tolerances, 2D and 3D scenes with contacts, with its known differences pinned), latency through a fake host and admission; tests only |
+| `particles` | cosmetic particle populations on `gpu`: a ring of slots, gravity, drag, walls, mirrors of gameplay bodies, contacts through the grid of `gpu-prims`, a draw from the stream, and the same graph on the CPU executor |
+| `cull` | frustum culling and distance LOD of instances on `gpu`: one index list per LOD (compaction of `gpu-prims`) and the arguments of an indirect indexed draw per LOD, so the CPU does not read the count; the same graph on the CPU executor; no occlusion test |
+| `cloth` | a grid of cloth up to 128 by 128 vertices on `gpu`: XPBD stretch, shear and bend constraints, pins, gravity, damping, wind, sphere, capsule and box colliders (also from bodies of a world), a ground plane, normals, and the same graph on the CPU executor; the index buffer of the mesh for `Solid.mesh_stream` |
+| `crowd` | crowds on a 2D grid: flow fields to 1 to 4 goal sets (integer distance relaxation and a direction per cell) with a settle count, and steering of up to 8,192 agents along them (separation, alignment, cohesion, speed limit, walls), on `gpu`, and the same graphs on the CPU executor |
+| `fluid` | particle fluids on `gpu` (`Sph`: density, pressure and viscosity of smoothed particle hydrodynamics through the grid of `gpu-prims`): a ring of slots with block emitters, a box of walls, mirrors of gameplay spheres and boxes as colliders, a 3D or a flat fluid, and the same graph on the CPU executor; the particles draw with `Solid.stream` of `draw`. Also a 2D grid fluid with dye (`Smoke`: stable fluids, pressure by Jacobi turns, on storage buffers), which `Field` of `draw` draws |
+| `author` | Stub, moved. Authoring and asset bundling belong to the roc-boink build plugin `roc-boink/plugin-rocco`, not to this repository |
+| `lint` | Stub, not built. Planned: optional checks of systems. The check is engine-neutral and stays here. Its run at build time goes to `roc-boink/plugin-rocco` |
 
 Each folder holds one package. Its `main.roc` is the entry point. The three packages that are not
-built yet (`rb-assets`, `rb-lint`, `rb-sound`) hold only a `README.md` that says so. `examples/rocks` is the first game (its README says how to run
-it). `examples/sparks` shows `rb-particles`; `examples/fluid` shows `rb-fluid` (a dam break) and `examples/smoke` its grid fluid; `examples/pile` is a game with physics.
+built yet (`assets`, `lint`, `sound`) hold only a `README.md` that says so. `examples/rocks` is the first game (its README says how to run
+it). `examples/sparks` shows `particles`; `examples/fluid` shows `fluid` (a dam break) and `examples/smoke` its grid fluid; `examples/pile` is a game with physics.
 `examples/prophunt` is a prop hunt with local play, lockstep peers, a server and a client, and
 an effects world on the GPU. `examples/prophunt3d` is a prop hunt in 3D (the same three modes,
-mouse look, drawn by `Solid`, a `D3` effects world on the GPU and cloth curtains). `examples/solid` shows the 3D meshes of `Solid`; `examples/cloth` shows a curtain of `rb-cloth`.
-`examples/crowd` shows `rb-crowd`: two crowds that cross a maze.
+mouse look, drawn by `Solid`, a `D3` effects world on the GPU and cloth curtains). `examples/solid` shows the 3D meshes of `Solid`; `examples/cloth` shows a curtain of `cloth`.
+`examples/crowd` shows `crowd`: two crowds that cross a maze.
 `examples/rays` casts rays through a linear BVH (`Lbvh`) on the GPU.
-`examples/cull` culls 262,144 shapes on the GPU with `rb-cull` and draws them with indirect draws.
+`examples/cull` culls 262,144 shapes on the GPU with `cull` and draws them with indirect draws.
 
 ## Use
 
@@ -131,8 +130,8 @@ release. The packages are pure Roc and need the Roc compiler named in `.roc-vers
 ## The roc-boink checkout (tests only)
 
 The examples run on the web platform of roc-boink and import its `core`, from the checkout at
-`.tmp/roc-boink` of this repository. `.roc-boink-version` pins the commit. No package imports
-`core`: `Mapper.eval` of `rb-input` reads any controls value with the methods of its `where`
+`.tmp/roc-boink` of this repository. `.roc-boink-version` pins the commit. No package imports the
+`core` of roc-boink: `Mapper.eval` of `input` reads any controls value with the methods of its `where`
 clause, such as core's `Controls`.
 
 ```sh
@@ -147,10 +146,10 @@ It does not change a linked checkout; it prints a note when that one is at anoth
 
 | CI job | What it runs |
 | --- | --- |
-| `package` | a matrix with one entry per package (the list is made from the folders): `roc check`, `roc test` on the Roc nightly in `.roc-version`, and `python3 -I tests/mutants.py <package>` (each edit listed in `tests/mutants/<package>.py` must fail a test of its package) |
+| `package` | a matrix with one entry per package (the list is made from the folders): `roc check`, `roc test` on the Roc nightly in `.roc-version`, and `python3 -I tests/mutants.py packages/<name>` (each edit listed in `tests/mutants/packages-<name>.py` must fail a test of its package) |
 | `repo` | one pin of Roc in every header; `scripts/package-toml.py`; `python3 -I tests/p5/run.py` (a user package cannot call the engine methods of `Pen`); `tests/determinism/run.sh x64 wasm32`. `tests/encoder` (the words of `Draw` records equal the words of core `Encoder`) is an entry of `package` |
 | `gpu-twin` | `tests/gpu/run.sh`: each WGSL kernel of a case gives the buffers of its Roc twin |
-| `web` | a matrix with one entry per browser check, on a web host built from the pinned roc-boink checkout: `b0` (the pass criteria of `examples/rocks`), `prophunt`, `prophunt3d`, `solid` (the depth test of `examples/solid`), `phys`, `pile`, `sparks`, `fluid`, `smoke`, `cloth`, `crowd`, `rays`, `cull` (the indirect draws of `rb-cull`) |
+| `web` | a matrix with one entry per browser check, on a web host built from the pinned roc-boink checkout: `b0` (the pass criteria of `examples/rocks`), `prophunt`, `prophunt3d`, `solid` (the depth test of `examples/solid`), `phys`, `pile`, `sparks`, `fluid`, `smoke`, `cloth`, `crowd`, `rays`, `cull` (the indirect draws of `cull`) |
 | `naga` | `naga` on every committed `.wgsl` file |
 
 Run `scripts/fetch-roc-boink.sh` before the checks on your machine. For the browser checks and

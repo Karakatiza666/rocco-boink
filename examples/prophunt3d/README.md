@@ -6,9 +6,9 @@ place. A hit on a real prop costs one point of the hunter's 10. A bot plays the 
 hops and locks in place (a locked hider stops). It looks like a large crate.
 
 The rules are in the package `examples/prophunt3d/hunt3` (`Hunt3`); the loopback channel is
-`Net` of `examples/prophunt/hunt`. The game uses `rb-game` (`Loop`, `Link`, `Mirror`), `rb-phys`,
-`rb-phys-cpu` (the 3D worlds), `rb-phys-worker` (`Port`), `rb-phys-auto`, `rb-phys-gpu`,
-`rb-cloth`, `rb-draw` (`Solid`), `rb-input` and `rocco-math` (`Camera`).
+`Net` of `examples/prophunt/hunt`. The game uses `game` (`Loop`, `Link`, `Mirror`), `phys`,
+`phys-cpu` (the 3D worlds), `phys-worker` (`Port`), `phys-auto`, `phys-gpu`,
+`cloth`, `draw` (`Solid`), `input` and `math` (`Camera`).
 
 | Part | Content |
 | --- | --- |
@@ -28,7 +28,7 @@ The rules are in the package `examples/prophunt3d/hunt3` (`Hunt3`); the loopback
 | primary button or F (hold) | fire, one shot each 20 steps |
 | V | first person or third person |
 
-A motion of the mouse to the right lowers the yaw, a motion down lowers the pitch (`rocco-math`
+A motion of the mouse to the right lowers the yaw, a motion down lowers the pitch (`math`
 `Camera`). A pad holds the absolute yaw and pitch, so the same pads give the same steps on each
 peer.
 
@@ -51,7 +51,7 @@ No game rule reads these. They are outside the lockstep hashes and the server.
 | --- | --- |
 | Effects world | `Cosmetic`, `D3`, on `GpuBack` (else on the CPU, `Auto`): 40 pieces of debris with restitution, the room, mirrors of the props and the hider (`Mirror.update_as`; a capsule becomes a box), and a box that follows the hunter |
 | Hit | 8 pieces of debris come out before the hit and fly back toward the shooter |
-| Curtains | two `rb-cloth` sheets of 24 by 24 vertices in a wind, which mirror the near bodies (`Cloth.mirror_all`), drawn by `Solid.mesh_stream`; only with WebGPU |
+| Curtains | two `cloth` sheets of 24 by 24 vertices in a wind, which mirror the near bodies (`Cloth.mirror_all`), drawn by `Solid.mesh_stream`; only with WebGPU |
 
 The mirrors move only in a step that the effects world can seal. A slow GPU holds the world for
 some steps, and the game does not wait.

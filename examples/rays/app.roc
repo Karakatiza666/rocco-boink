@@ -1,11 +1,11 @@
 app [Model, main] {
 	core: "../../.tmp/roc-boink/packages/core/main.roc",
-	draw: "../../rb-draw/main.roc",
+	draw: "../../packages/draw/main.roc",
 	field: "field/main.roc",
 	html: "../../.tmp/roc-boink/packages/html/main.roc",
-	math: "../../rocco-math/main.roc",
+	math: "../../packages/math/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
-	rbgpu: "../../rb-gpu/main.roc",
+	rbgpu: "../../packages/gpu/main.roc",
 }
 
 import core.App

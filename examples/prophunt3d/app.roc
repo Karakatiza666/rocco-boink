@@ -1,20 +1,20 @@
 app [Model, main] {
 	core: "../../.tmp/roc-boink/packages/core/main.roc",
-	auto: "../../rb-phys-auto/main.roc",
-	cloth: "../../rb-cloth/main.roc",
-	cpu: "../../rb-phys-cpu/main.roc",
-	draw: "../../rb-draw/main.roc",
-	game: "../../rb-game/main.roc",
-	gpu: "../../rb-phys-gpu/main.roc",
+	auto: "../../packages/phys-auto/main.roc",
+	cloth: "../../packages/cloth/main.roc",
+	cpu: "../../packages/phys-cpu/main.roc",
+	draw: "../../packages/draw/main.roc",
+	game: "../../packages/game/main.roc",
+	gpu: "../../packages/phys-gpu/main.roc",
 	hunt: "../prophunt/hunt/main.roc",
 	html: "../../.tmp/roc-boink/packages/html/main.roc",
 	hunt3: "hunt3/main.roc",
-	input: "../../rb-input/main.roc",
-	math: "../../rocco-math/main.roc",
+	input: "../../packages/input/main.roc",
+	math: "../../packages/math/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
-	phys: "../../rb-phys/main.roc",
-	rb: "../../rb-core/main.roc",
-	worker: "../../rb-phys-worker/main.roc",
+	phys: "../../packages/phys/main.roc",
+	rb: "../../packages/core/main.roc",
+	worker: "../../packages/phys-worker/main.roc",
 }
 
 import auto.Auto
@@ -54,7 +54,7 @@ import worker.Port
 import worker.Service
 
 # Prop hunt in 3D: a room of static boxes, props, a hunter with mouse look and a hider bot, drawn
-# by rb-draw `Solid`, in three modes: local, lockstep and server. A GPU effects world (debris,
+# by draw `Solid`, in three modes: local, lockstep and server. A GPU effects world (debris,
 # proxies of the props and of the hunter) and two cloth curtains are cosmetic: no game rule reads
 # them (see README.md).
 
@@ -853,7 +853,7 @@ wind_at = |tick| {
 	{ x: 0.6 * Math.sin(0.6 * t), y: 0, z: 1.0 + 1.2 * Math.sin(1.9 * t) }
 }
 
-# The most bodies a curtain mirrors (the collider limit of `rb-cloth`).
+# The most bodies a curtain mirrors (the collider limit of `cloth`).
 near_cap : U64
 near_cap = 16
 

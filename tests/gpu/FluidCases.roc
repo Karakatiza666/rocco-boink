@@ -4,7 +4,7 @@ import fluid.Smoke
 import fluid.Sph
 import Rec
 
-## The cases of rb-fluid: a falling block of particles that meets a sphere and a box, and a grid
+## The cases of fluid: a falling block of particles that meets a sphere and a box, and a grid
 ## fluid that two splats push.
 FluidCases :: [].{}
 
@@ -31,7 +31,7 @@ pour = |name, cfg, steps| {
 		$step = $step + 1
 	}
 	cpu = $rec.executor()
-	Rec.case({ name: "rb-fluid ${name}", faults: cpu.faults().len(), kernels: graph.kernels, buffers: Rec.zeroed(cpu, ids), frames: $frames, extra: "" })
+	Rec.case({ name: "fluid ${name}", faults: cpu.faults().len(), kernels: graph.kernels, buffers: Rec.zeroed(cpu, ids), frames: $frames, extra: "" })
 }
 
 stir : Str, Smoke.Config, U32 -> Str
@@ -56,7 +56,7 @@ stir = |name, cfg, steps| {
 		$step = $step + 1
 	}
 	cpu = $rec.executor()
-	Rec.case({ name: "rb-fluid ${name}", faults: cpu.faults().len(), kernels: graph.kernels, buffers: Rec.zeroed(cpu, ids), frames: $frames, extra: "" })
+	Rec.case({ name: "fluid ${name}", faults: cpu.faults().len(), kernels: graph.kernels, buffers: Rec.zeroed(cpu, ids), frames: $frames, extra: "" })
 }
 
 expect {

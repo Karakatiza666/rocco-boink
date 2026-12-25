@@ -7,7 +7,7 @@ import prims.Scan
 import prims.Sort
 import Rec
 
-## The cases of rb-gpu-prims: scan, reduce, compaction, the grid and its cell sort, the bitonic
+## The cases of gpu-prims: scan, reduce, compaction, the grid and its cell sort, the bitonic
 ## and the radix sort.
 PrimsCases :: [].{}
 
@@ -62,7 +62,7 @@ emit = |name, spec, graph, inputs| {
 		}
 		$r = { store, compiled: $r.compiled, cpu: rec.executor() }
 	}
-	Rec.case({ name: "rb-gpu-prims ${name}", faults: $r.cpu.faults().len(), kernels: graph.kernels, buffers: $init, frames: $frames, extra: "" })
+	Rec.case({ name: "gpu-prims ${name}", faults: $r.cpu.faults().len(), kernels: graph.kernels, buffers: $init, frames: $frames, extra: "" })
 }
 
 values : U32 -> List(U32)
