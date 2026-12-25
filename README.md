@@ -123,9 +123,35 @@ mouse look, drawn by `Solid`, a `D3` effects world on the GPU and cloth curtains
 
 ## Use
 
-Placeholder. Packages will be published as release bundles, each with its own version 0.1.0.
-The planned names in Talon are `rocconstein/<name>`. The install steps are filled in by the
-release. The packages are pure Roc and need the Roc compiler named in `.roc-version`.
+Not released yet: the commands and URLs below do not work until the release 0.1.0 is published.
+
+Each package is one release bundle, `<name>-<hash>.tar.zst`. `<name>` is the folder name in
+`packages/`. The packages are pure Roc and need the Roc compiler named in `.roc-version`.
+
+With [Talon](https://github.com/roc-talon/talon), add each package that your app uses. Talon adds
+the packages that it depends on.
+
+```sh
+tln add Karakatiza666/rocconstein/core@0.1.0
+tln add Karakatiza666/rocconstein/draw@0.1.0
+```
+
+Without Talon, name each package by its URL in the app header. The release has all URLs in
+`urls.txt` and a header in `header.roc`.
+
+```roc
+app [Model, main] {
+	pf: platform "<URL of the platform of your host>",
+	rb: "https://github.com/Karakatiza666/rocconstein/releases/download/0.1.0/core-<hash>.tar.zst",
+	draw: "https://github.com/Karakatiza666/rocconstein/releases/download/0.1.0/draw-<hash>.tar.zst",
+}
+```
+
+| Release script | What it does |
+| --- | --- |
+| `scripts/release.sh VERSION [BASE_URL] [OUT_DIR]` | makes the bundles, `urls.txt`, `manifest.json`, `header.roc` and `SHA256SUMS` in `dist/VERSION`, then runs the check; it uploads and tags nothing |
+| `scripts/release-check.sh DIR` | checks each bundle and runs `roc check` of a package that imports every module by release URL; no platform and no host build |
+| `BOINK_DIR=DIR2 scripts/release-check.sh DIR` | also checks the examples; `DIR2` is a release folder of roc-boink that fits these examples |
 
 ## The roc-boink checkout (tests only)
 
