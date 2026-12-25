@@ -1,4 +1,4 @@
-description = "Draw encoder, sprite batches and a sprite pipeline"
+description = "Draw encoder, sprite batches, a sprite pipeline and a buffer drawn as an image"
 tags = ["game", "gpu", "sprites", "render"]
 license = "UPL-1.0"
 docs = "https://github.com/Karakatiza666/rocco-boink/tree/main/rb-draw"

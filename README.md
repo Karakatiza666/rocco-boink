@@ -26,7 +26,7 @@ that uses `rb-input` must name the same `core` (`.tmp/roc-boink/packages/core/ma
 | --- | --- |
 | `rb-core` | entity stores (`Store`, with a track of 3D poses), the fixed-step game spec (`Game`), the latency rules (`Late`) |
 | `rocco-math` | vectors, quaternions, poses, matrices, a camera with its culling planes, std140 packers, and `sin`, `cos`, `atan2`, `sqrt` with the same bits on every target |
-| `rb-draw` | the draw encoder (`Pen`), sprite batches (`Draw`), the sprite pipeline (`Sprites`), lit meshes in 3D with a depth texture (`Solid`), with draws from GPU buffers (streams, cloth meshes, indirect), debug lines and a 2D HUD over the 3D pass |
+| `rb-draw` | the draw encoder (`Pen`), sprite batches (`Draw`), the sprite pipeline (`Sprites`), lit meshes in 3D with a depth texture (`Solid`), with draws from GPU buffers (streams, cloth meshes, indirect), debug lines and a 2D HUD over the 3D pass, and a buffer of cells drawn as an image (`Field`) |
 | `rb-phys` | one physics API for every backend: `Sim`, the wire format, admission, queries against kept views, snapshots, the state hash (no backend) |
 | `rb-phys-cpu` | the CPU backend of `rb-phys`: a 3D world of spheres, boxes, capsules and static meshes, with characters, bullets, history, corrections, the `Inline` backend and the `Golden` scene with its state hashes |
 | `rb-phys-worker` | the default backend of `rb-phys`: `Port`, which runs the CPU world in a Worker service, and `Service`, the code of that service |
@@ -43,13 +43,13 @@ that uses `rb-input` must name the same `core` (`.tmp/roc-boink/packages/core/ma
 | `rb-cull` | frustum culling and distance LOD of instances on `rb-gpu`: one index list per LOD (compaction of `rb-gpu-prims`) and the arguments of an indirect indexed draw per LOD, so the CPU does not read the count; the same graph on the CPU executor; no occlusion test |
 | `rb-cloth` | a grid of cloth up to 128 by 128 vertices on `rb-gpu`: XPBD stretch, shear and bend constraints, pins, gravity, damping, wind, sphere, capsule and box colliders (also from bodies of a world), a ground plane, normals, and the same graph on the CPU executor; no draw yet |
 | `rb-crowd` | crowds on a 2D grid: flow fields to 1 to 4 goal sets (integer distance relaxation and a direction per cell) with a settle count, and steering of up to 8,192 agents along them (separation, alignment, cohesion, speed limit, walls), on `rb-gpu`, and the same graphs on the CPU executor |
-| `rb-fluid` | particle fluids on `rb-gpu` (`Sph`: density, pressure and viscosity of smoothed particle hydrodynamics through the grid of `rb-gpu-prims`): a ring of slots with block emitters, a box of walls, mirrors of gameplay spheres and boxes as colliders, a 3D or a flat fluid, and the same graph on the CPU executor; the particles draw with `Solid.stream` of `rb-draw` |
+| `rb-fluid` | particle fluids on `rb-gpu` (`Sph`: density, pressure and viscosity of smoothed particle hydrodynamics through the grid of `rb-gpu-prims`): a ring of slots with block emitters, a box of walls, mirrors of gameplay spheres and boxes as colliders, a 3D or a flat fluid, and the same graph on the CPU executor; the particles draw with `Solid.stream` of `rb-draw`. Also a 2D grid fluid with dye (`Smoke`: stable fluids, pressure by Jacobi turns, on storage buffers), which `Field` of `rb-draw` draws |
 | `rb-author` | Not built yet. Planned: optional roc-boink plugin for levels and scripts (build time only) |
 | `rb-lint` | Not built yet. Planned: optional build-time checks of systems |
 
 Each folder holds one package. Its `main.roc` is the entry point. The four packages that are not
 built yet (`rb-assets`, `rb-author`, `rb-lint`, `rb-sound`) hold only a `README.md` that says so. `examples/rocks` is the first game (its README says how to run
-it). `examples/sparks` shows `rb-particles`; `examples/fluid` shows `rb-fluid` (a dam break); `examples/pile` is a game with physics.
+it). `examples/sparks` shows `rb-particles`; `examples/fluid` shows `rb-fluid` (a dam break) and `examples/smoke` its grid fluid; `examples/pile` is a game with physics.
 `examples/prophunt` is a prop hunt with local play, lockstep peers, a server and a client, and
 an effects world on the GPU. `examples/solid` shows the 3D meshes of `Solid`.
 
@@ -65,7 +65,7 @@ The install steps are filled in by the release.
 | `package` | a matrix with one entry per package (the list is made from the folders): `roc check`, `roc test` on the Roc nightly in `.roc-version`, and `python3 -I tests/mutants.py <package>` (each edit listed in `tests/mutants/<package>.py` must fail a test of its package) |
 | `repo` | one pin of Roc in every header; `scripts/package-toml.py`; `python3 -I tests/p5/run.py` (a user package cannot call the engine methods of `Pen`); `tests/determinism/run.sh x64 wasm32`. `tests/encoder` (the words of `Draw` records equal the words of core `Encoder`) is an entry of `package` |
 | `gpu-twin` | `tests/gpu/run.sh`: each WGSL kernel of a case gives the buffers of its Roc twin |
-| `web` | a matrix with one entry per browser check, on a web host built from the pinned roc-boink checkout: `b0` (the pass criteria of `examples/rocks`), `prophunt`, `solid` (the depth test of `examples/solid`), `phys`, `pile`, `sparks`, `fluid` |
+| `web` | a matrix with one entry per browser check, on a web host built from the pinned roc-boink checkout: `b0` (the pass criteria of `examples/rocks`), `prophunt`, `solid` (the depth test of `examples/solid`), `phys`, `pile`, `sparks`, `fluid`, `smoke` |
 | `naga` | `naga` on every committed `.wgsl` file |
 
 Run `scripts/fetch-roc-boink.sh` before the checks on your machine. For the browser checks and

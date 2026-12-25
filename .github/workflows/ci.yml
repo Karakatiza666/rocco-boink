@@ -120,6 +120,7 @@ jobs:
           - { check: pile, args: "2000" }
           - { check: sparks, args: "600" }
           - { check: fluid, args: "300" }
+          - { check: smoke, args: "300" }
     steps:
       - uses: actions/checkout@v4
       - name: Fetch roc-boink at its pin

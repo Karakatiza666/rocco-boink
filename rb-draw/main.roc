@@ -1,7 +1,8 @@
 ## rb-draw: the draw encoder of rocco-boink (`Pen`), sprite batches (`Draw`), the sprite
-## pipeline with its shader and a generated atlas (`Sprites`), and lit meshes in 3D (`Solid`).
+## pipeline with its shader and a generated atlas (`Sprites`), lit meshes in 3D (`Solid`) and a
+## buffer of cells as an image (`Field`).
 package
-	[Draw, Pen, Solid, Sprites]
+	[Draw, Field, Pen, Solid, Sprites]
 	{
 		math: "../rocco-math/main.roc",
 		rb: "../rb-core/main.roc",

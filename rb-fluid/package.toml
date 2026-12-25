@@ -1,4 +1,4 @@
-description = "Particle fluids (SPH) in GPU streams, with a CPU twin"
+description = "Particle fluids (SPH) and a 2D grid fluid with dye in GPU streams, with CPU twins"
 tags = ["game", "gpu", "fluid"]
 license = "UPL-1.0"
 docs = "https://github.com/Karakatiza666/rocco-boink/tree/main/rb-fluid"
@@ -12,6 +12,7 @@ app [Model, main] {
 	fluid: "<rb-fluid URL>",
 }
 
+import fluid.Smoke
 import fluid.Sph
 ```
 '''

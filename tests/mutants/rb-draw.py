@@ -112,4 +112,10 @@ MUTANTS = [
     ("list shape keeps the instance buffers", "Solid.roc", "base.buffers.take_first(1)", "base.buffers"),
     ("lines are triangles", "Solid.roc", "topology: Lines, cull: None }", "cull: None }"),
     ("sharp edges get flat triangles", "Solid.roc", "if a.r == b.r and a.y == b.y {\n\t\t0", "if Bool.False {\n\t\t0"),
+    # Field.roc
+    ("the field uniform swaps cols and rows", "Field.roc", ".u32(v.cols)\n\t\t\t.u32(v.rows)", ".u32(v.rows)\n\t\t\t.u32(v.cols)"),
+    ("the field back colour swaps", "Field.roc", ".u32(v.back.r.to_bits())", ".u32(v.back.g.to_bits())"),
+    ("the field pass keeps the target", "Field.roc", ".u32(s.target.to_u32_wrap())\n\t\t\t.u32(0)", ".u32(s.target.to_u32_wrap())\n\t\t\t.u32(1)"),
+    ("the field draws 6 vertices", "Field.roc", ".u32(3)\n\t\t\t.u32(1)", ".u32(6)\n\t\t\t.u32(1)"),
+    ("the field alpha blends", "Field.roc", "format, blend: Replace }]", "format, blend: Alpha }]"),
 ]
