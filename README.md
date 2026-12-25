@@ -60,16 +60,30 @@ The install steps are filled in by the release.
 
 ## Checks
 
-CI runs `roc check` and `roc test` of each package on the Roc nightly in `.roc-version`,
-`python3 -I tests/mutants.py` (each edit listed in `tests/mutants/<package>.py` must fail a test of its
-package; `python3 -I tests/mutants.py rb-phys` runs one package),
-`python3 -I tests/p5/run.py` (a user package cannot call the engine methods of `Pen`), `tests/encoder`
-(the words of `Draw` records equal the words of core `Encoder` for the same records, in `roc test`), and
-`naga` on every committed `.wgsl` file. A second job builds the web host of the pinned roc-boink
-checkout and runs `tests/b0/run.sh .tmp/roc-boink 2000` (the pass criteria of `examples/rocks`),
-`tests/prophunt/run.sh` and `tests/solid/run.sh` (the depth test of `examples/solid`).
-Run `scripts/fetch-roc-boink.sh` before the checks on your machine. For `tests/b0/run.sh`, run
-`scripts/fetch-tools.sh` and `zig build -Droc=tools/roc/roc host` in the checkout first.
+| CI job | What it runs |
+| --- | --- |
+| `package` | a matrix with one entry per package (the list is made from the folders): `roc check`, `roc test` on the Roc nightly in `.roc-version`, and `python3 -I tests/mutants.py <package>` (each edit listed in `tests/mutants/<package>.py` must fail a test of its package) |
+| `repo` | one pin of Roc in every header; `scripts/package-toml.py`; `python3 -I tests/p5/run.py` (a user package cannot call the engine methods of `Pen`); `tests/determinism/run.sh x64 wasm32`. `tests/encoder` (the words of `Draw` records equal the words of core `Encoder`) is an entry of `package` |
+| `gpu-twin` | `tests/gpu/run.sh`: each WGSL kernel of a case gives the buffers of its Roc twin |
+| `web` | a matrix with one entry per browser check, on a web host built from the pinned roc-boink checkout: `b0` (the pass criteria of `examples/rocks`), `prophunt`, `solid` (the depth test of `examples/solid`), `phys`, `pile`, `sparks` |
+| `naga` | `naga` on every committed `.wgsl` file |
+
+Run `scripts/fetch-roc-boink.sh` before the checks on your machine. For the browser checks and
+`tests/gpu/run.sh`, run `scripts/fetch-tools.sh` in the checkout first. The browser checks also
+need `zig build -Droc=tools/roc/roc host` there. Each runs as `tests/<name>/run.sh .tmp/roc-boink`.
+
+The GPU twin check runs on WebGPU (SwiftShader, headless Chromium). A module
+`tests/gpu/<Name>Cases.roc` runs a graph on the CPU executor with the recording pen of
+`tests/gpu/Rec.roc` and prints one case per `dbg`. `tests/gpu/run.mjs` replays the commands on the
+GPU and compares each buffer after each step: a word is equal, or two F32 are within 1e-4.
+`CONTROL='from=>to' tests/gpu/run.sh` changes that text in each kernel, to see that the check fails.
+
+| To add | Change |
+| --- | --- |
+| a twin case | one `dbg` line in the module of its package |
+| a twin module for a new package | the new `<Name>Cases.roc`, and its name and dependency in `tests/gpu/main.roc` |
+| a package | nothing: the `package` matrix finds its folder |
+| a browser check of an example | `tests/<name>/run.sh`, and one line in the `web` matrix of `.github/workflows/ci.yml` |
 
 `tests/determinism/run.sh [x64] [arm64] [wasm32]` checks that the CPU world gives the same bits on
 x86_64, aarch64 and wasm32: it builds one scene program for each target and compares the state hash

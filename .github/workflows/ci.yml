@@ -1,7 +1,8 @@
-# roc check and roc test of each package on the pinned Roc nightly (.roc-version), the mutants of
-# tests/mutants/ (run by tests/mutants.py), the engine token check (tests/p5), tests/b0 on a web
-# host built from the pinned roc-boink commit (.roc-boink-version), and naga on every committed
-# .wgsl file.
+# roc check, roc test and the mutants (tests/mutants/, run by tests/mutants.py) of each package on
+# the pinned Roc nightly (.roc-version), one matrix entry per package; the checks of the whole
+# repository; the GPU twin check (tests/gpu); one browser check per entry of the web matrix on a
+# web host built from the pinned roc-boink commit (.roc-boink-version); and naga on every
+# committed .wgsl file.
 name: ci
 on:
   push:
@@ -14,41 +15,68 @@ env:
   ZIG_VERSION: 0.17.0
   ZIG_SHA256: 1cbe9df9f27e6b78d14ccbca43b6703a404ef79ef1c463de901d7f088d4e2026
 jobs:
-  packages:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      packages: ${{ steps.list.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The packages of the matrix
+        id: list
+        run: |
+          set -euo pipefail
+          dirs=$(ls */main.roc examples/prophunt/hunt/main.roc tests/encoder/main.roc | sed 's#/main.roc##')
+          for m in tests/mutants/*.py; do
+            tr / - <<< "$dirs" | grep -qxF "$(basename "$m" .py)" || { echo "$m has no package in the matrix" >&2; exit 1; }
+          done
+          echo "packages=$(jq -Rsc 'split("\n") | map(select(. != ""))' <<< "$dirs")" >> "$GITHUB_OUTPUT"
+  package:
+    name: package (${{ matrix.package }})
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.list.outputs.packages) }}
+    env:
+      PACKAGE: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch Roc
+        run: scripts/fetch-roc.sh
+      - name: Fetch roc-boink at its pin (rb-input imports core)
+        run: scripts/fetch-roc-boink.sh
+      - name: roc check and roc test
+        run: |
+          set -euo pipefail
+          tools/roc/roc check "$PACKAGE/main.roc"
+          tools/roc/roc test "$PACKAGE/main.roc"
+      - name: Each mutant fails a test
+        run: |
+          set -euo pipefail
+          if [ -f "tests/mutants/$(tr / - <<< "$PACKAGE").py" ]; then
+            python3 -I tests/mutants.py --roc tools/roc/roc "$PACKAGE"
+          fi
+  repo:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Fetch Roc
+        run: scripts/fetch-roc.sh
+      - name: Every Roc header pins the same nightly
         run: |
           set -euo pipefail
           pin=$(cat .roc-version)
-          nightly=${pin#nightly-}
-          test -n "$nightly"
-          for f in */main.roc examples/prophunt/hunt/main.roc tests/encoder/main.roc tests/determinism/platform/main.roc tests/determinism/app.roc; do
+          for f in */main.roc examples/prophunt/hunt/main.roc tests/encoder/main.roc tests/gpu/main.roc tests/determinism/platform/main.roc tests/determinism/app.roc; do
             grep -qF "roc: \"$pin\"" "$f" || { echo "$f does not pin $pin" >&2; exit 1; }
           done
-          mkdir -p .tmp/roc tools/roc
-          curl -sSfL -o .tmp/roc.tar.gz "https://github.com/roc-lang/nightlies/releases/download/nightly-$nightly/roc_nightly-linux_x86_64-$nightly.tar.gz"
-          tar -xzf .tmp/roc.tar.gz -C .tmp/roc
-          found=$(find .tmp/roc -type f -name roc | head -1)
-          cp "$found" tools/roc/roc
-          chmod +x tools/roc/roc
-          tools/roc/roc version
-      - name: Fetch roc-boink at its pin (rb-input imports core)
+      - name: Fetch roc-boink at its pin
         run: scripts/fetch-roc-boink.sh
-      - name: roc check and roc test of each package
-        run: |
-          set -euo pipefail
-          for f in */main.roc examples/prophunt/hunt/main.roc tests/encoder/main.roc; do
-            echo "== $f"
-            tools/roc/roc check "$f"
-            tools/roc/roc test "$f"
-          done
       - name: Each released package has a good package.toml (scripts/release.sh needs it)
         run: python3 -I scripts/package-toml.py && python3 -I scripts/package-toml.py --self-test
-      - name: Each mutant fails a test
-        run: python3 -I tests/mutants.py --roc tools/roc/roc
       - name: A user package cannot call the engine methods of Pen
         run: python3 -I tests/p5/run.py --roc tools/roc/roc
       - name: Fetch Zig
@@ -61,9 +89,36 @@ jobs:
       # arm64 is the same command on an ubuntu-24.04-arm runner (with the aarch64 Roc and Zig).
       - name: CPU physics gives the golden words on x86_64 and wasm32
         run: ZIG="$PWD/.tmp/zig/zig" timeout 590 tests/determinism/run.sh x64 wasm32
-  web:
+  gpu-twin:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch roc-boink at its pin
+        run: scripts/fetch-roc-boink.sh
+      - name: Tools of the checkout (Roc, Playwright, headless Chromium)
+        run: |
+          set -euo pipefail
+          [ "$(cat .roc-version)" = "$(cat .tmp/roc-boink/.roc-version)" ] || { echo "roc-boink pins another Roc" >&2; exit 1; }
+          .tmp/roc-boink/scripts/fetch-tools.sh
+          .tmp/roc-boink/tools/playwright/node_modules/.bin/playwright install-deps chromium
+      - name: Each WGSL kernel gives the buffers of its Roc twin
+        run: ROC="$PWD/.tmp/roc-boink/tools/roc/roc" timeout 590 tests/gpu/run.sh .tmp/roc-boink
+  web:
+    name: web (${{ matrix.check }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # One line per browser check: tests/<check>/run.sh <checkout> <args>.
+        include:
+          - { check: b0, args: "2000" }
+          - { check: prophunt, args: "1200" }
+          - { check: solid, args: "2000" }
+          - { check: phys, args: "" }
+          - { check: pile, args: "2000" }
+          - { check: sparks, args: "600" }
     steps:
       - uses: actions/checkout@v4
       - name: Fetch roc-boink at its pin
@@ -77,12 +132,8 @@ jobs:
       - name: Build the web host
         working-directory: .tmp/roc-boink
         run: tools/zig/zig build -Droc=tools/roc/roc host --summary none
-      - name: The pass criteria of examples/rocks
-        run: ROC="$PWD/.tmp/roc-boink/tools/roc/roc" timeout 590 tests/b0/run.sh .tmp/roc-boink 2000
-      - name: The checks of examples/prophunt
-        run: ROC="$PWD/.tmp/roc-boink/tools/roc/roc" timeout 590 tests/prophunt/run.sh .tmp/roc-boink 1200
-      - name: The checks of examples/solid (depth test, draws, allocations)
-        run: ROC="$PWD/.tmp/roc-boink/tools/roc/roc" timeout 590 tests/solid/run.sh .tmp/roc-boink 2000
+      - name: The check of ${{ matrix.check }}
+        run: ROC="$PWD/.tmp/roc-boink/tools/roc/roc" timeout 590 tests/${{ matrix.check }}/run.sh .tmp/roc-boink ${{ matrix.args }}
   naga:
     runs-on: ubuntu-latest
     timeout-minutes: 30
