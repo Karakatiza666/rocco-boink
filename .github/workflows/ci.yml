@@ -24,7 +24,7 @@ jobs:
           pin=$(cat .roc-version)
           nightly=${pin#nightly-}
           test -n "$nightly"
-          for f in */main.roc tests/determinism/platform/main.roc tests/determinism/app.roc; do
+          for f in */main.roc examples/prophunt/hunt/main.roc tests/determinism/platform/main.roc tests/determinism/app.roc; do
             grep -qF "roc: \"$pin\"" "$f" || { echo "$f does not pin $pin" >&2; exit 1; }
           done
           mkdir -p .tmp/roc tools/roc
@@ -39,7 +39,7 @@ jobs:
       - name: roc check and roc test of each package
         run: |
           set -euo pipefail
-          for f in */main.roc; do
+          for f in */main.roc examples/prophunt/hunt/main.roc; do
             echo "== $f"
             tools/roc/roc check "$f"
             tools/roc/roc test "$f"
@@ -76,6 +76,8 @@ jobs:
         run: tools/zig/zig build -Droc=tools/roc/roc host --summary none
       - name: The pass criteria of examples/rocks
         run: ROC="$PWD/.tmp/roc-boink/tools/roc/roc" timeout 590 tests/b0/run.sh .tmp/roc-boink 2000
+      - name: The checks of examples/prophunt
+        run: ROC="$PWD/.tmp/roc-boink/tools/roc/roc" timeout 590 tests/prophunt/run.sh .tmp/roc-boink 1200
   naga:
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -46,6 +46,8 @@ that uses `rb-input` must name the same `core` (`.tmp/roc-boink/packages/core/ma
 Each folder holds one package. Its `main.roc` is the entry point. Packages that are not yet
 written hold only a placeholder. `examples/rocks` is the first game (its README says how to run
 it). `examples/sparks` shows `rb-particles`; `examples/pile` is a game with physics.
+`examples/prophunt` is a prop hunt with local play, lockstep peers, a server and a client, and
+an effects world on the GPU.
 
 ## Checks
 
