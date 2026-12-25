@@ -1,5 +1,6 @@
 // The exclusive sum of words, block by block of 64 (sums wrap at 32 bits).
-// `top` and `top_inplace`: one block (at most 64 words), from 0.
+// `top` and `top_inplace`: the first block (the top level is at most 64 words), from 0. One
+// thread does it, so the loop must not go on to the end of the bound buffer.
 // `down` and `down_inplace`: block b starts at base[b], the sum of the blocks before it.
 
 const BLOCK : u32 = 64u;
@@ -13,7 +14,7 @@ fn top(@builtin(global_invocation_id) gid : vec3<u32>) {
 	if (gid.x != 0u) {
 		return;
 	}
-	let n = min(arrayLength(&in_words), arrayLength(&out_words));
+	let n = min(BLOCK, min(arrayLength(&in_words), arrayLength(&out_words)));
 	var acc = 0u;
 	for (var i = 0u; i < n; i++) {
 		let v = in_words[i];
@@ -27,8 +28,9 @@ fn top_inplace(@builtin(global_invocation_id) gid : vec3<u32>) {
 	if (gid.x != 0u) {
 		return;
 	}
+	let n = min(BLOCK, arrayLength(&out_words));
 	var acc = 0u;
-	for (var i = 0u; i < arrayLength(&out_words); i++) {
+	for (var i = 0u; i < n; i++) {
 		let v = out_words[i];
 		out_words[i] = acc;
 		acc += v;

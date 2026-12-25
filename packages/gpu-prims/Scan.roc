@@ -134,7 +134,7 @@ top_twin : Rg.Twin
 top_twin = |d, windows| {
 	words = windows.get(0) ?? []
 	out0 = windows.get(1) ?? []
-	n = smaller(words.len(), out0.len()) // 4
+	n = smaller(smaller(words.len(), out0.len()) // 4, 64)
 	out = Words.each(d.groups, d.workgroup, out0, |o, id| if (id.x == 0) sum_into(words, o, 0, n, 0) else o)
 	[words, out]
 }
@@ -142,7 +142,7 @@ top_twin = |d, windows| {
 top_inplace_twin : Rg.Twin
 top_inplace_twin = |d, windows| {
 	data = windows.get(0) ?? []
-	n = data.len() // 4
+	n = smaller(data.len() // 4, 64)
 	[Words.each(d.groups, d.workgroup, data, |o, id| if (id.x == 0) sum_inplace(o, 0, n, 0) else o)]
 }
 
@@ -256,7 +256,31 @@ expect scans(1) and scans(64)
 
 expect scans(65) and scans(130)
 
+# The top level holds a full block.
+expect scans(4096)
+
 expect scans(4097)
+
+# The top pass is one thread: it stops after one block, also when the bound stream is longer.
+# `wide` scans `len` words with roles that are whole streams of 200 words, and gives stream `of`.
+wide : U32, U32 -> List(U32)
+wide = |len, of| {
+	g = scan_graph(200)
+	role = |stream| Fixed(stream)
+	graph = { ..g.graph, passes: Scan.passes_on({ at: 0, input: role(0), len, scratch: [role(2), role(3)], out: role(1) }) }
+	r = Cpu.start(g.spec, graph) ?? crash "wide"
+	cpu0 = sample(200).fold(r.store.put_range(r.cpu, 0, 0, 200), |c, w| c.u32(w))
+	(store, cpu) = r.store.step(r.compiled, cpu0)
+	match store.current(of) {
+		Ok(c) => Words.words_of(cpu.bytes_of(c.buf))
+		Err(_) => []
+	}
+}
+
+# No scratch: `top` writes the output. 65 words: `top_inplace` scans stream 2.
+expect wide(10, 1).take_first(64) == Scan.exclusive(sample(200).take_first(64)) and wide(10, 1).drop_first(64) == List.repeat(0, 136)
+
+expect wide(65, 1).take_first(65) == Scan.exclusive(sample(65)) and wide(65, 2).drop_first(64) == List.repeat(0, 136)
 
 # A missing scratch stream is refused.
 expect {

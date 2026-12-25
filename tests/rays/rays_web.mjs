@@ -65,6 +65,21 @@ function probe() {
     return { exports: { ...x, frame } };
   };
 }
+// A real browser holds the next frame while the GPU is behind. The stand-in canvas does not, and
+// SwiftShader is slower than the frame rate under load, so the queue would grow without end and
+// the readbacks would never come: the next frame waits for the work of the last submit.
+function pace() {
+  if (!window.GPUQueue) return;
+  let done = Promise.resolve();
+  const submit = GPUQueue.prototype.submit;
+  GPUQueue.prototype.submit = function (...a) {
+    const r = submit.apply(this, a);
+    done = this.onSubmittedWorkDone();
+    return r;
+  };
+  const next = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (f) => next(() => done.then(() => next(f)));
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu'], env: browserEnv() });
 const page = await browser.newPage({ viewport: { width: 420, height: 400 } });
@@ -73,6 +88,7 @@ page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && errors.push(m.text()));
 await page.addInitScript(present);
 await page.addInitScript(probe);
+await page.addInitScript(pace);
 await page.goto(`http://127.0.0.1:${server.address().port}/`);
 const turns = () => page.evaluate(() => window.probe.turns);
 const until = async (n, ms = 200000) => { for (const end = Date.now() + ms; Date.now() < end; ) { if ((await turns().catch(() => 0)) >= n) return true; await sleep(100); } return false; };

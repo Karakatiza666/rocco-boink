@@ -79,6 +79,14 @@ values = |len| {
 scan_case : U32 -> Str
 scan_case = |len| emit("scan ${len.to_str()}", base(len, List.repeat(s4, 4)), { kernels: Scan.kernels, passes: Scan.passes({ at: 0, input: 0, len, scratch: [2, 3], out: 1 }) }, [|r| fill(r, 0, values(len))])
 
+# A scan of `len` words with roles that are whole streams of 6000 words: the top pass stops
+# after its block.
+wide_scan_case : U32 -> Str
+wide_scan_case = |len| {
+	graph = { kernels: Scan.kernels, passes: Scan.passes_on({ at: 0, input: Fixed(0), len, scratch: [Fixed(2), Fixed(3)], out: Fixed(1) }) }
+	emit("scan wide ${len.to_str()}", base(6000, List.repeat(s4, 4)), graph, [|r| fill(r, 0, values(6000))])
+}
+
 reduce_case : Str, Reduce.Op, U32 -> Str
 reduce_case = |label, op, len| emit("reduce ${label} ${len.to_str()}", base(len, List.repeat(s4, 4)), { kernels: [Reduce.kernel(op)], passes: Reduce.passes({ kernel: 0, input: 0, len, scratch: [2, 3], out: 1 }) }, [|r| fill(r, 0, values(len))])
 
@@ -198,8 +206,12 @@ expect {
 	dbg scan_case(1)
 	dbg scan_case(64)
 	dbg scan_case(65)
+	dbg scan_case(4096)
 	dbg scan_case(4097)
 	dbg scan_case(20000)
+	dbg wide_scan_case(10)
+	dbg wide_scan_case(65)
+	dbg wide_scan_case(5000)
 	dbg reduce_case("sum", Reduce.sum, 1)
 	dbg reduce_case("sum", Reduce.sum, 65)
 	dbg reduce_case("min", Reduce.min, 4097)

@@ -69,6 +69,21 @@ function probe() {
     return { exports: { ...x, frame } };
   };
 }
+// A real browser holds the next frame while the GPU is behind. The stand-in canvas does not, and
+// SwiftShader is slower than the frame rate under load, so the queue of frames would grow and the
+// readbacks would come late: the next frame waits for the work of the last submit.
+function pace() {
+  if (!window.GPUQueue) return;
+  let done = Promise.resolve();
+  const submit = GPUQueue.prototype.submit;
+  GPUQueue.prototype.submit = function (...a) {
+    const r = submit.apply(this, a);
+    done = this.onSubmittedWorkDone();
+    return r;
+  };
+  const next = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (f) => next(() => done.then(() => next(f)));
+}
 // A small canvas: SwiftShader draws a frame faster, so the answers of the steps wait less.
 const W = 400, H = 300;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -79,6 +94,7 @@ page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && errors.push(m.text()));
 await page.addInitScript(present);
 await page.addInitScript(probe);
+await page.addInitScript(pace);
 await page.addInitScript(([w, h]) => addEventListener('DOMContentLoaded', () => {
   const style = document.createElement('style');
   style.textContent = `canvas { width: ${w}px !important; height: ${h}px !important }`;
