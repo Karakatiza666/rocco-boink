@@ -2,6 +2,8 @@
 # Put the roc-boink checkout of .roc-boink-version at .tmp/roc-boink, the path that
 # the examples name. A second run does nothing; after a new pin it moves the checkout to it.
 # With ROC_BOINK_DIR=/path/to/roc-boink it links that checkout instead, and does not change it.
+# It then runs scripts/rocco-adapter.sh, which puts the checkout's adapter packages/rocco at
+# .tmp/rocco with its header paths changed to this repository.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 repo=$(sed -n 's/^repo=//p' "$root/.roc-boink-version")
@@ -16,6 +18,7 @@ if [ -n "${ROC_BOINK_DIR:-}" ]; then
 	ln -sfn "$(cd "$ROC_BOINK_DIR" && pwd -P)" "$dest"
 	have=$(git -C "$dest" rev-parse HEAD 2>/dev/null) || have=unknown
 	[ "$have" = "$commit" ] || echo "roc-boink: note: $ROC_BOINK_DIR is at $have, the pin is $commit" >&2
+	"$root/scripts/rocco-adapter.sh"
 	echo "roc-boink: linked $ROC_BOINK_DIR"
 	exit 0
 fi
@@ -34,4 +37,5 @@ fi
 have=$(git -C "$dest" rev-parse HEAD)
 [ "$have" = "$commit" ] || { echo "roc-boink: got $have, want $commit" >&2; exit 1; }
 git -C "$dest" diff --quiet HEAD || { echo "roc-boink: $dest has local changes" >&2; exit 1; }
+"$root/scripts/rocco-adapter.sh"
 echo "roc-boink: $commit at .tmp/roc-boink"

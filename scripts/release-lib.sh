@@ -75,8 +75,9 @@ fetch() {
 }
 
 # boink_release: the roc-boink release of the folder BOINK_DIR, into $stage/boink: urls.txt and
-# the bundles of roc-boink-core, roc-boink-html and roc-boink-web. Sets boink_core, boink_html
-# and boink_web to their release URLs.
+# the bundles of roc-boink-core, roc-boink-html, roc-boink-web and, when the release has it,
+# the adapter rocco. Sets boink_core, boink_html, boink_web and boink_rocco (else empty) to
+# their release URLs.
 boink_release() {
   local name url
   mkdir -p "$stage/boink"
@@ -84,16 +85,18 @@ boink_release() {
   boink_core=$(url_of roc-boink-core "$stage/boink") || die "urls.txt of roc-boink has no roc-boink-core"
   boink_html=$(url_of roc-boink-html "$stage/boink") || die "urls.txt of roc-boink has no roc-boink-html"
   boink_web=$(url_of roc-boink-web "$stage/boink") || die "urls.txt of roc-boink has no roc-boink-web"
-  for url in "$boink_core" "$boink_html" "$boink_web"; do
+  boink_rocco=$(url_of rocco "$stage/boink") || boink_rocco=
+  for url in "$boink_core" "$boink_html" "$boink_web" ${boink_rocco:+"$boink_rocco"}; do
     cp "$BOINK_DIR/${url##*/}" "$stage/boink/${url##*/}" || die "no ${url##*/} in BOINK_DIR"
   done
 }
 
-# fetch_boink HOME: the three bundles of boink_release into the Roc cache of HOME.
+# fetch_boink HOME: the bundles of boink_release into the Roc cache of HOME.
 fetch_boink() {
   fetch "$1" "boink/${boink_core##*/}" package
   fetch "$1" "boink/${boink_html##*/}" package
   fetch "$1" "boink/${boink_web##*/}" platform
+  [ -z "$boink_rocco" ] || fetch "$1" "boink/${boink_rocco##*/}" package
 }
 
 # url_of NAME DIR: the URL of a bundle in DIR/urls.txt.

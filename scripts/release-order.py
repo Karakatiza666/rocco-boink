@@ -151,6 +151,9 @@ def examples(tree, dist, boink_urls):
         p = re.fullmatch(r"(?:\.\./)+packages/([^/]+)/main\.roc", path)
         if p and p.group(1) in known:
             return f'"{known[p.group(1)]}"'
+        # The adapter of roc-boink (scripts/rocco-adapter.sh): its bundle, when that release has it.
+        if re.fullmatch(r"(?:\.\./)+\.tmp/rocco/main\.roc", path) and "rocco" in boink:
+            return f'"{boink["rocco"]}"'
         return m.group(0)
 
     bad = []
