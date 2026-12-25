@@ -46,7 +46,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fetch Roc
         run: scripts/fetch-roc.sh
-      - name: Fetch roc-boink at its pin (rb-input imports core)
+      - name: Fetch roc-boink at its pin
         run: scripts/fetch-roc-boink.sh
       - name: roc check and roc test
         run: |

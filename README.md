@@ -7,9 +7,10 @@ compiler named in `.roc-version`.
 
 ## The roc-boink checkout
 
-`rb-input` imports the package `core` of roc-boink, and the examples run on its web platform.
-Both name the checkout at `.tmp/roc-boink` of this repository. `.roc-boink-version` pins the
-commit.
+The examples run on the web platform of roc-boink and import its `core`, from the checkout at
+`.tmp/roc-boink` of this repository. `.roc-boink-version` pins the commit. No package imports
+`core`: `Mapper.eval` of `rb-input` reads any controls value with the methods of its `where`
+clause, such as core's `Controls`.
 
 ```sh
 scripts/fetch-roc-boink.sh                                  # clone the pinned commit there
@@ -17,8 +18,7 @@ ROC_BOINK_DIR=/path/to/roc-boink scripts/fetch-roc-boink.sh # or link a checkout
 ```
 
 The script does nothing when the checkout is at the pin already, and moves it after a new pin.
-It does not change a linked checkout; it prints a note when that one is at another commit. An app
-that uses `rb-input` must name the same `core` (`.tmp/roc-boink/packages/core/main.roc`).
+It does not change a linked checkout; it prints a note when that one is at another commit.
 
 ## Packages
 

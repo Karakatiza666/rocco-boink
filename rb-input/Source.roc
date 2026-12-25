@@ -1,5 +1,3 @@
-import core.Controls
-
 ## Bindings as plain data. A game makes its contexts once (`init!`) and keeps them in its model;
 ## a rebinding writes them, a frame only reads them.
 ##
@@ -8,11 +6,24 @@ import core.Controls
 ## ```
 Source :: [].{
 
-	## The physical key by its W3C `code` name (`KeyA`, `Space`): the keys of core.
-	Key : Controls.Key
+	## The physical key by its W3C `code` name (`KeyA`, `Space`), the same on every layout. The
+	## tags are those of `Controls.Key` of roc-boink core, so core's `Controls` reads them.
+	Key : [
+		KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyG, KeyH, KeyI, KeyJ, KeyK, KeyL, KeyM,
+		KeyN, KeyO, KeyP, KeyQ, KeyR, KeyS, KeyT, KeyU, KeyV, KeyW, KeyX, KeyY, KeyZ,
+		Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
+		Numpad0, Numpad1, Numpad2, Numpad3, Numpad4, Numpad5, Numpad6, Numpad7, Numpad8, Numpad9,
+		F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
+		Space, Enter, Escape, Tab, Backspace, ArrowUp, ArrowDown, ArrowLeft, ArrowRight,
+		ShiftLeft, ShiftRight, ControlLeft, ControlRight, AltLeft, AltRight, MetaLeft, MetaRight,
+		Minus, Equal, BracketLeft, BracketRight, Backslash, Semicolon, Quote, Backquote, Comma, Period, Slash,
+		CapsLock, Insert, Delete, Home, End, PageUp, PageDown,
+		NumpadAdd, NumpadSubtract, NumpadMultiply, NumpadDivide, NumpadDecimal, NumpadEnter,
+	]
 
-	## The buttons of the pointer (`Primary`, `Secondary`, `Middle`): the buttons of core.
-	Button : Controls.Button
+	## The buttons of the pointer: the left, the right and the middle one, with the tags of
+	## `Controls.Button` of roc-boink core.
+	Button : [Primary, Secondary, Middle]
 
 	## `MouseDelta`: the motion of the mouse in the frame, a 2D value. `Unbound`: never fires
 	## (what a removed binding keeps, so that the saved text remembers the removal).
