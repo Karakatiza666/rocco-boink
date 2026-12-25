@@ -1,4 +1,4 @@
-description = "Flow fields for crowds in GPU streams"
+description = "Flow fields and agent steering for crowds in GPU streams"
 tags = ["game", "gpu", "pathfinding"]
 license = "UPL-1.0"
 docs = "https://github.com/Karakatiza666/rocco-boink/tree/main/rb-crowd"
