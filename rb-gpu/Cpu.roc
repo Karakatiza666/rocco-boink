@@ -81,7 +81,7 @@ Cpu :: {
 			var $out = into
 			var $i = 0.U64
 			while $i < len.to_u64() and at + $i < from.len() and to + $i < into.len() {
-				$out = $out.set(to + $i, from.get(at + $i) ?? 0) ?? $out
+				$out = poke($out, to + $i, from.get(at + $i) ?? 0)
 				$i = $i + 1
 			}
 			$out
@@ -181,7 +181,7 @@ Cpu :: {
 					var $m = cpu.mem
 					var $i = 0.U64
 					while $i < n {
-						$m = $m.set(at + $i, w.shr_zf_wrap((8 * $i).to_u8_wrap()).to_u8_wrap()) ?? $m
+						$m = poke($m, at + $i, w.shr_zf_wrap((8 * $i).to_u8_wrap()).to_u8_wrap())
 						$i = $i + 1
 					}
 					$m
@@ -224,7 +224,8 @@ Cpu :: {
 					var $m = c.mem
 					var $i = 0.U64
 					while $i < count {
-						$m = $m.set(to + $i, $m.get(from + $i) ?? 0) ?? $m
+						byte = $m.get(from + $i) ?? 0
+						$m = poke($m, to + $i, byte)
 						$i = $i + 1
 					}
 					{ ..c, mem: $m }
@@ -244,7 +245,7 @@ Cpu :: {
 				var $m = c.mem
 				var $i = 0.U64
 				while $i < n {
-					$m = $m.set(at + $i, 0) ?? $m
+					$m = poke($m, at + $i, 0)
 					$i = $i + 1
 				}
 				{ ..c, mem: $m }
@@ -344,7 +345,7 @@ Cpu :: {
 								var $m = $c.mem
 								var $j = 0.U64
 								while $j < before {
-									$m = $m.set(at + $j, out.get($j) ?? 0) ?? $m
+									$m = poke($m, at + $j, out.get($j) ?? 0)
 									$j = $j + 1
 								}
 								$c = { ..$c, mem: $m }
@@ -358,6 +359,16 @@ Cpu :: {
 		}
 	}
 }
+
+# The byte `b` at `at`; past the end it is left out. `list.set(at, b) ?? list` would keep a
+# second reference to the list, so that every write copied the whole memory.
+poke : List(U8), U64, U8 -> List(U8)
+poke = |bytes, at, b|
+	if at < bytes.len() {
+		bytes.set(at, b) ?? []
+	} else {
+		bytes
+	}
 
 put_word : List(U8), U32 -> List(U8)
 put_word = |out, w|

@@ -13,10 +13,10 @@ Words :: [].{
 	## The word `w` at byte `at`, in place when the list is unique.
 	set : List(U8), U64, U32 -> List(U8)
 	set = |bytes, at, w| {
-		b0 = bytes.set(at, w.to_u8_wrap()) ?? bytes
-		b1 = b0.set(at + 1, w.shr_zf_wrap(8).to_u8_wrap()) ?? b0
-		b2 = b1.set(at + 2, w.shr_zf_wrap(16).to_u8_wrap()) ?? b1
-		b2.set(at + 3, w.shr_zf_wrap(24).to_u8_wrap()) ?? b2
+		b0 = poke(bytes, at, w.to_u8_wrap())
+		b1 = poke(b0, at + 1, w.shr_zf_wrap(8).to_u8_wrap())
+		b2 = poke(b1, at + 2, w.shr_zf_wrap(16).to_u8_wrap())
+		poke(b2, at + 3, w.shr_zf_wrap(24).to_u8_wrap())
 	}
 
 	## The bits of `x` at byte `at`.
@@ -61,6 +61,16 @@ Words :: [].{
 		$acc
 	}
 }
+
+# The byte `b` at `at`; past the end it is left out. `bytes.set(at, b) ?? bytes` would keep a
+# second reference to the list, so that every write copied the whole list.
+poke : List(U8), U64, U8 -> List(U8)
+poke = |bytes, at, b|
+	if at < bytes.len() {
+		bytes.set(at, b) ?? []
+	} else {
+		bytes
+	}
 
 append : List(U8), U32 -> List(U8)
 append = |out, w|
