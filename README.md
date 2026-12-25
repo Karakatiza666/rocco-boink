@@ -59,7 +59,8 @@ The install steps are filled in by the release.
 CI runs `roc check` and `roc test` of each package on the Roc nightly in `.roc-version`,
 `python3 -I tests/mutants.py` (each edit listed in `tests/mutants/<package>.py` must fail a test of its
 package; `python3 -I tests/mutants.py rb-phys` runs one package),
-`python3 -I tests/p5/run.py` (a user package cannot call the engine methods of `Pen`), and
+`python3 -I tests/p5/run.py` (a user package cannot call the engine methods of `Pen`), `tests/encoder`
+(the words of `Draw` records equal the words of core `Encoder` for the same records, in `roc test`), and
 `naga` on every committed `.wgsl` file. A second job builds the web host of the pinned roc-boink
 checkout and runs `tests/b0/run.sh .tmp/roc-boink 2000` (the pass criteria of `examples/rocks`).
 Run `scripts/fetch-roc-boink.sh` before the checks on your machine. For `tests/b0/run.sh`, run
