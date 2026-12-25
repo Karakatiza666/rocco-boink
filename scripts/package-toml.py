@@ -11,7 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEYS = {"description", "tags", "license", "docs", "examples"}
 DROPPED = {"roc", "roc-lang", "package", "library", "platform"}
 MAX_BYTES = 16 * 1024
-REPO = "https://github.com/Karakatiza666/rocco-boink/"
+REPO = "https://github.com/Karakatiza666/rocconstein/"
 
 
 def slugs(path):

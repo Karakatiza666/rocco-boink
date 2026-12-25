@@ -1,4 +1,4 @@
-## rb-draw: the draw encoder of rocco-boink (`Pen`), sprite batches (`Draw`), the sprite
+## rb-draw: the draw encoder of rocconstein (`Pen`), sprite batches (`Draw`), the sprite
 ## pipeline with its shader and a generated atlas (`Sprites`), lit meshes in 3D (`Solid`) and a
 ## buffer of cells as an image (`Field`).
 package

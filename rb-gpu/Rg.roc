@@ -1,7 +1,7 @@
 import rbcore.Late
 import Words
 
-## GPU stores, streams, roles and graphs (rocco-boink GPGPU design 4 and 7.4; plan C11, C13).
+## GPU stores, streams, roles and graphs (rocconstein GPGPU design 4 and 7.4; plan C11, C13).
 ##
 ## A store holds the buffers of one population: streams of fixed records (one record per slot,
 ## two buffers for a doubled stream), a params buffer of 256-byte windows, event streams, and an

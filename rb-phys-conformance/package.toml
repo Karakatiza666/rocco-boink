@@ -1,7 +1,7 @@
 description = "Test suite that a physics backend of rb-phys must pass"
 tags = ["physics", "testing"]
 license = "UPL-1.0"
-docs = "https://github.com/Karakatiza666/rocco-boink/tree/main/rb-phys-conformance"
+docs = "https://github.com/Karakatiza666/rocconstein/tree/main/rb-phys-conformance"
 examples = '''
 Name the package by its URL in the app header, beside the platform. The URLs are in header.roc and urls.txt of each release.
 

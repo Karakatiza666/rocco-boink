@@ -27,7 +27,7 @@ import draw.Pen
 import draw.Sprites
 import math.Math
 
-# The B0 game of rocco-boink (README.md of this folder): a field of 10,000 rocks that drift and
+# The B0 game of rocconstein (README.md of this folder): a field of 10,000 rocks that drift and
 # spin, and a turret at the center that fires a shot each fixed step (about 1,000 shots in the
 # air). The rocks of a wave live 6 to 8 seconds; when the field is empty, the next wave starts.
 # Space fires a ring of 32 shots (in one step only), the arrows turn the turret. Two paints draw

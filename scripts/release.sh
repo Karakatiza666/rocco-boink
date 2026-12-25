@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Bundle the packages of rocco-boink as Roc URL packages for a release, the way roc-boink does
+# Bundle the packages of rocconstein as Roc URL packages for a release, the way roc-boink does
 # (its scripts/release.sh). Nothing is uploaded or tagged.
 #
 # Usage: scripts/release.sh VERSION CORE_URL [BASE_URL] [OUT_DIR]
-#   VERSION   the version of rocco-boink, MAJOR.MINOR.PATCH (its own line, not roc-boink's)
+#   VERSION   the version of rocconstein, MAJOR.MINOR.PATCH (its own line, not roc-boink's)
 #   CORE_URL  the URL of roc-boink-core in the roc-boink release that this release builds on
 #             (.../roc-boink-core-HASH.tar.zst, a row of its urls.txt)
 #   BASE_URL  where the bundles will be downloaded from, default
-#             https://github.com/Karakatiza666/rocco-boink/releases/download/VERSION
+#             https://github.com/Karakatiza666/rocconstein/releases/download/VERSION
 #   OUT_DIR   default dist/VERSION; replaced as a whole, only after every check passed
 # BOINK_DIR=DIR takes roc-boink's urls.txt and bundles from a local release folder (a dry run)
 # and not from the directory of CORE_URL. ROC=/path/to/roc, default tools/roc/roc.
@@ -27,7 +27,7 @@ die() { echo "release.sh: $*" >&2; exit 1; }
 [ $# -ge 2 ] || die "usage: scripts/release.sh VERSION CORE_URL [BASE_URL] [OUT_DIR]"
 version=$1
 core_url=$2
-base=${3:-https://github.com/Karakatiza666/rocco-boink/releases/download/$version}
+base=${3:-https://github.com/Karakatiza666/rocconstein/releases/download/$version}
 base=${base%/}
 out=${4:-dist/$version}
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "the version $version is not MAJOR.MINOR.PATCH"
@@ -106,6 +106,6 @@ ROC=$roc scripts/release-check.sh "$new" || die "scripts/release-check.sh failed
 mkdir -p "$(dirname "$out")"
 rm -rf "$out"
 mv "$new" "$out"
-echo "rocco-boink $version in $out:" >&2
+echo "rocconstein $version in $out:" >&2
 ls -l "$out" >&2
 cat "$out/urls.txt"

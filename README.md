@@ -1,4 +1,4 @@
-# rocco-boink
+# rocconstein
 
 Game packages for roc-boink (https://github.com/Karakatiza666/roc-boink). They give a game entity
 stores, systems, sprite drawing, physics queries, input actions and the GPU compute path. Sound,

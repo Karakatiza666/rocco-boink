@@ -107,7 +107,7 @@ def manifest(new, version, commit, run, roc, base, core, html, web, boink_commit
         f.write("\n")
     deps_ = sorted([("core", core), ("html", html)] + [(f["alias"], f["url"]) for f in files])
     with open(os.path.join(new, "header.roc"), "w") as f:
-        f.write(f"# An app on roc-boink and rocco-boink {version}. Delete the packages that the app does not use.\n")
+        f.write(f"# An app on roc-boink and rocconstein {version}. Delete the packages that the app does not use.\n")
         f.write(f'app [Model, main] {{\n\tpf: platform "{web}",\n')
         f.write("".join(f'\t{a}: "{u}",\n' for a, u in deps_))
         f.write(f'\troc: "{roc}",\n}}\n')

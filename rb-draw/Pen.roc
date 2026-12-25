@@ -1,7 +1,7 @@
 import Key
 import rb.Store
 
-## The draw encoder of rocco-boink. It holds the GPU command list of the frame (contract 1 of
+## The draw encoder of rocconstein. It holds the GPU command list of the frame (contract 1 of
 ## the roc-boink command list: little-endian words, a header word with the op in the low 16
 ## bits and the length in words in the high 16). A draw function gets a `Pen` and appends one
 ## sprite with `sprite`; it never gets the bytes. The engine methods need a `Key`, which only

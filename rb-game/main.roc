@@ -1,4 +1,4 @@
-## rb-game: the glue of rocco-boink's game loop and physics. `Loop` runs the fixed steps of a
+## rb-game: the glue of rocconstein's game loop and physics. `Loop` runs the fixed steps of a
 ## frame with the physics frame order, `Link` has the per-world steps, `Mirror` keeps proxies
 ## of one world's bodies in another, `Replay` notes which view each step read. It does not
 ## import roc-boink: the app gives the frame's input and reads `Loop.out`.

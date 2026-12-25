@@ -1,6 +1,6 @@
 import Store
 
-## The fixed-step game of rocco-boink. A game is a user record `w` with its stores, and a spec
+## The fixed-step game of rocconstein. A game is a user record `w` with its stores, and a spec
 ## (a top-level constant, never written) that names the stores, the systems, the HUD numbers and
 ## `react`. The engine runs the fixed steps of a frame and computes which labels changed, so a
 ## game returns no mask and keeps no old world for a compare.

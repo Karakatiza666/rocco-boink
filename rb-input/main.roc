@@ -1,4 +1,4 @@
-## rb-input: the input actions of rocco-boink. `Source`: bindings, contexts, key names. `Mapper`:
+## rb-input: the input actions of rocconstein. `Source`: bindings, contexts, key names. `Mapper`:
 ## the facts of a frame to actions. `Actions`: what a fixed step reads. `Rebind`: a rebinding
 ## form's edits, conflicts and saved text.
 package
