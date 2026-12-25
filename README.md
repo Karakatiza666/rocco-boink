@@ -76,7 +76,7 @@ today. Its parts for rocconstein belong to the roc-boink repository
 
 | Part | Role | State |
 | --- | --- | --- |
-| `roc-boink/rocco` | adapter from the packages to the Boink Worker, GPU and Render APIs | not built yet; each example holds its own glue |
+| `roc-boink/rocco` | adapter from the packages to the Boink `Frame`, GPU, `Render` and `Worker` APIs | in the repository, not released; the examples use it from the pinned checkout |
 | `roc-boink/plugin-rocco` | build plugin for authoring formats and imports | not built yet |
 
 The examples and browser checks of this repository currently run on Boink, through a pinned
@@ -155,8 +155,8 @@ app [Model, main] {
 
 ## The roc-boink checkout (tests only)
 
-The examples run on the web platform of roc-boink and import its `core`, from the checkout at
-`.tmp/roc-boink` of this repository. `.roc-boink-version` pins the commit. No package imports the
+The examples run on the web platform of roc-boink and import its `core` and its adapter `rocco`.
+The platform and `core` come from the checkout at `.tmp/roc-boink` of this repository. `.roc-boink-version` pins the commit. No package imports the
 `core` of roc-boink: `Mapper.eval` of `input` reads any controls value with the methods of its `where`
 clause, such as core's `Controls`.
 
@@ -168,12 +168,42 @@ ROC_BOINK_DIR=/path/to/roc-boink scripts/fetch-roc-boink.sh # or link a checkout
 The script does nothing when the checkout is at the pin already, and moves it after a new pin.
 It does not change a linked checkout; it prints a note when that one is at another commit.
 
+The adapter `packages/rocco` of the checkout names the rocconstein packages of its own checkout
+`.tmp/rocconstein`. An app that used both those and `packages/` of this repository would hold two
+copies of each type. So the script ends with `scripts/rocco-adapter.sh`, which copies the adapter to
+`.tmp/rocco` and writes its header paths again: `core` of the checkout at `.tmp/roc-boink`, and
+`packages/<name>` of this repository. The examples import that copy as `rocco`. A second run changes
+nothing, and the checkout itself is not changed. The browser checks run the script too, so that the
+copy follows a checkout that they link.
+
+### What the examples take from the adapter
+
+`RoccoFrame` is the frame spec and output, `RoccoGpu` the GPU scene, resize loop and error line,
+`RoccoInput` the input actions, `RoccoWorker` the physics service. Each example keeps the parts
+that are its own: its pipelines, buffers and GPU stores.
+
+| Example | From `rocco` | Glue that stays, and why |
+| --- | --- | --- |
+| `rocks` | Frame, Gpu (`sprites!`), Input | none |
+| `pile` | Frame (spec), Gpu (`sprites!`), Worker | `Loop.out` of `game` gives the frame output; `with_draw` reaches the draw inside `Loop.State` |
+| `solid` | Frame, Gpu (`solid!`, `sprites!`) | the stream, mesh, line and list pipelines and their buffers: the example shows these draws |
+| `phys` | Frame (output), Worker | the frame spec: no canvas, and the view is not held to one refresh each 250 ms |
+| `sparks` | Frame, Gpu (open, resize, error) | the atlas, sampler, view buffer and bind groups: the spark pipeline binds the same view buffer and texture, and `sprites!` gives only their numbers |
+| `smoke` | Frame, Gpu (open, resize, error) | the pipeline and bind groups of `Field`: the adapter has no scene for it |
+| `fluid` | Frame, Gpu (`solid!`) | the `Sph` store and the stream pipeline |
+| `cloth` | Frame, Gpu (`solid!`) | the `Cloth` store, the mesh pipeline and the `Inline` world of the ball |
+| `rays` | Frame, Gpu (`solid!`) | the graph store, its two compiled graphs and the line pipeline |
+| `cull` | Frame, Gpu (`solid!`) | the `Cull` store, its graph and the list pipeline with its bind groups |
+| `crowd` | Frame, Gpu (`solid!`) | the graph store, its two compiled graphs and the stream pipeline |
+| `prophunt` | Frame, Gpu (`sprites!`), Input, Worker | the effects world on the device (`GpuBack`, `Auto`) and the helpers that reach into the model |
+| `prophunt3d` | Frame, Gpu (`solid!`), Input, Worker | the same, and the two `Cloth` curtains |
+
 ## Checks
 
 | CI job | What it runs |
 | --- | --- |
 | `package` | a matrix with one entry per package (the list is made from the folders): `roc check`, `roc test` on the Roc nightly in `.roc-version`, and `python3 -I tests/mutants.py packages/<name>` (each edit listed in `tests/mutants/packages-<name>.py` must fail a test of its package) |
-| `repo` | one pin of Roc in every header; `scripts/package-toml.py`; `python3 -I tests/p5/run.py` (a user package cannot call the engine methods of `Pen`); `tests/determinism/run.sh x64 wasm32`. `tests/encoder` (the words of `Draw` records equal the words of core `Encoder`) is an entry of `package` |
+| `repo` | one pin of Roc in every header; `roc test` of the adapter copy `.tmp/rocco` against these packages; `scripts/package-toml.py`; `python3 -I tests/p5/run.py` (a user package cannot call the engine methods of `Pen`); `tests/determinism/run.sh x64 wasm32`. `tests/encoder` (the words of `Draw` records equal the words of core `Encoder`) is an entry of `package` |
 | `gpu-twin` | `tests/gpu/run.sh`: each WGSL kernel of a case gives the buffers of its Roc twin |
 | `web` | a matrix with one entry per browser check, on a web host built from the pinned roc-boink checkout: `b0` (the pass criteria of `examples/rocks`), `prophunt`, `prophunt3d`, `solid` (the depth test of `examples/solid`), `phys`, `pile`, `sparks`, `fluid`, `smoke`, `cloth`, `crowd`, `rays`, `cull` (the indirect draws of `cull`) |
 | `naga` | `naga` on every committed `.wgsl` file |
