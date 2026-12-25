@@ -12,8 +12,9 @@ import SphKernels
 
 ## A fluid of particles (smoothed particle hydrodynamics) in a box with walls, in a ring of
 ## `capacity` slots on the GPU (`b`: its buffers, `p`: its pipelines). Positions go from
-## (0, 0, 0) to `bounds`, y up. Each step finds the neighbours in a uniform grid, then the
-## density and pressure, then the forces, then moves the particles. Nothing is read back.
+## (0, 0, 0) to `bounds`, y up. A particle record is 32 bytes (x, y, z, vx, vy, vz, rho, p) in
+## the buffer of `side`; a draw reads `filled` records from it. Each step finds the neighbours in a uniform grid, then
+## the density and pressure, then the forces, then moves the particles. Nothing is read back.
 ##
 ## The methods write GPU command words into any pen with the methods of `core.Encoder`. In a
 ## fixed step: `emit`, `clear_colliders` and `mirror`, then `step`.
@@ -32,6 +33,7 @@ Sph(b, p) :: {
 	buffers : { a : { buf : b, id : U64 }, b : { buf : b, id : U64 } },
 	mass : F32,
 	cursor : U64,
+	used : U64,
 	colliders : List(F32),
 }.{
 
@@ -202,6 +204,7 @@ Sph(b, p) :: {
 		buffers: pair,
 		mass: Sph.mass_of(cfg),
 		cursor: 0,
+		used: 0,
 		colliders: List.with_capacity(10 * Sph.collider_limit(cfg).to_u64()),
 	}
 
@@ -260,6 +263,12 @@ Sph(b, p) :: {
 			Err(_) => A
 		}
 
+	## The slots that hold a particle: they are 0 to `filled - 1`, because the ring fills from
+	## slot 0 and no particle dies. A draw of this many records needs no rule for dead slots
+	## (`Solid.stream` draws every record up to its count).
+	filled : Sph(b, p) -> U32
+	filled = |fx| fx.used.to_u32_wrap()
+
 	## The slot that the next new particle takes.
 	cursor : Sph(b, p) -> U64
 	cursor = |fx| fx.cursor
@@ -267,7 +276,7 @@ Sph(b, p) :: {
 	## Write the particles of a block into the ring, at most `capacity` of them.
 	emit : Sph(b, p), e, Sph.Block -> (Sph(b, p), e) where [e.write_header : e, b, U64, U32 -> e, e.u32 : e, U32 -> e]
 	emit = |fx, pen, block| {
-		{ store, compiled, cfg, buffers: bufs, mass, cursor: at, colliders } = fx
+		{ store, compiled, cfg, buffers: bufs, mass, cursor: at, used, colliders } = fx
 		cap = cfg.capacity.to_u64()
 		layers = if (cfg.dims == D2) 1 else block.nz
 		count = (block.nx.to_u64() * block.ny.to_u64() * layers.to_u64()).min(cap)
@@ -276,24 +285,24 @@ Sph(b, p) :: {
 		rest = count - head
 		written = if (rest == 0) first else write_block(store.put_range(first, 0, 0, rest.to_u32_wrap()), cfg, block, at, head, rest)
 		next = if (cap == 0) 0 else (at + count) % cap
-		({ store, compiled, cfg, buffers: bufs, mass, cursor: next, colliders }, written)
+		({ store, compiled, cfg, buffers: bufs, mass, cursor: next, used: (used + count).min(cap), colliders }, written)
 	}
 
 	## Forget the colliders. They stay for every step until this.
 	clear_colliders : Sph(b, p) -> Sph(b, p)
 	clear_colliders = |fx| {
-		{ store, compiled, cfg, buffers: bufs, mass, cursor: at, colliders } = fx
-		{ store, compiled, cfg, buffers: bufs, mass, cursor: at, colliders: colliders.clear() }
+		{ store, compiled, cfg, buffers: bufs, mass, cursor: at, used, colliders } = fx
+		{ store, compiled, cfg, buffers: bufs, mass, cursor: at, used, colliders: colliders.clear() }
 	}
 
 	## A sphere that the fluid flows round, in box coordinates, moving at (vx, vy, vz). Past
 	## `collider_limit` it is left out.
 	sphere : Sph(b, p), { x : F32, y : F32, z : F32, r : F32, vx : F32, vy : F32, vz : F32 } -> Sph(b, p)
-	sphere = |fx, s| add_collider(fx, 0, [s.x, s.y, s.z, s.r, s.r, s.r, s.vx, s.vy, s.vz])
+	sphere = |fx, s| add_collider(fx, 0, { x: s.x, y: s.y, z: s.z, ex: s.r, ey: s.r, ez: s.r, vx: s.vx, vy: s.vy, vz: s.vz })
 
 	## An axis aligned box of half sizes (hx, hy, hz), as `sphere`.
 	box : Sph(b, p), { x : F32, y : F32, z : F32, hx : F32, hy : F32, hz : F32, vx : F32, vy : F32, vz : F32 } -> Sph(b, p)
-	box = |fx, s| add_collider(fx, 1, [s.x, s.y, s.z, s.hx, s.hy, s.hz, s.vx, s.vy, s.vz])
+	box = |fx, s| add_collider(fx, 1, { x: s.x, y: s.y, z: s.z, ex: s.hx, ey: s.hy, ez: s.hz, vx: s.vx, vy: s.vy, vz: s.vz })
 
 	## The collider of a body of a physics world, at its pose and velocity (velocity 0 when the
 	## world gives none). `shape` is the shape of the body: a sphere, or a box, which gives the
@@ -336,7 +345,7 @@ Sph(b, p) :: {
 			e.read_buffer : e, b, U64, U32, { tag : U32, stamp : U64 } -> e,
 		]
 	step = |fx, pen, dt| {
-		{ store, compiled, cfg, buffers: bufs, mass, cursor: at, colliders } = fx
+		{ store, compiled, cfg, buffers: bufs, mass, cursor: at, used, colliders } = fx
 		g = Sph.grid(cfg)
 		runs = if (cfg.substeps == 0) 1 else cfg.substeps
 		count = (colliders.len() // 10).to_u32_wrap()
@@ -377,7 +386,7 @@ Sph(b, p) :: {
 			$pen = written
 			$run = $run + 1
 		}
-		({ store: $store, compiled, cfg, buffers: bufs, mass, cursor: at, colliders }, $pen)
+		({ store: $store, compiled, cfg, buffers: bufs, mass, cursor: at, used, colliders }, $pen)
 	}
 
 	## For a CPU fluid: a `WriteBuffer` of its particles into `buffer` (`capacity` records of
@@ -411,16 +420,19 @@ spiky = |h| {
 	45.0 / (pi * h3 * h3)
 }
 
-add_collider : Sph(b, p), F32, List(F32) -> Sph(b, p)
-add_collider = |fx, kind, fields| {
-	{ store, compiled, cfg, buffers: bufs, mass, cursor: at, colliders } = fx
+Fields : { x : F32, y : F32, z : F32, ex : F32, ey : F32, ez : F32, vx : F32, vy : F32, vz : F32 }
+
+# Appends one by one: a list literal would allocate on every step.
+add_collider : Sph(b, p), F32, Fields -> Sph(b, p)
+add_collider = |fx, kind, f| {
+	{ store, compiled, cfg, buffers: bufs, mass, cursor: at, used, colliders } = fx
 	kept =
 		if colliders.len() < 10 * Sph.collider_limit(cfg).to_u64() {
-			colliders.append(kind).concat(fields)
+			colliders.append(kind).append(f.x).append(f.y).append(f.z).append(f.ex).append(f.ey).append(f.ez).append(f.vx).append(f.vy).append(f.vz)
 		} else {
 			colliders
 		}
-	{ store, compiled, cfg, buffers: bufs, mass, cursor: at, colliders: kept }
+	{ store, compiled, cfg, buffers: bufs, mass, cursor: at, used, colliders: kept }
 }
 
 # The half sizes of the axis aligned box round a turned box.
@@ -836,6 +848,15 @@ expect {
 	(fx3, full) = fx2.emit(rec, block_at(0, 0, 0, 10, 10, 1))
 	(fx4, none) = fx3.emit(rec, block_at(0, 0, 0, 0, 1, 1))
 	pen.words.take_first(4) == [0x0201, 1, 192, 64] and pen.words.drop_first(4 + 16).take_first(4) == [0x0201, 1, 0, 32] and fx2.cursor() == 1 and full.words.len() == 8 + 64 and fx3.cursor() == 1 and none.words == [] and fx4.cursor() == 1
+}
+
+# `filled` counts the slots written: it grows with each block and stops at `capacity`.
+expect {
+	r = run_of(bare(8))
+	(a, _) = r.fx.emit(rec, block_at(0, 0, 0, 3, 1, 1))
+	(b, _) = a.emit(rec, block_at(0, 0, 0, 3, 1, 1))
+	(c, _) = b.emit(rec, block_at(0, 0, 0, 3, 1, 1))
+	r.fx.filled() == 0 and a.filled() == 3 and b.filled() == 6 and c.filled() == 8 and c.cursor() == 1 and c.clear_colliders().filled() == 8
 }
 
 # A flat block is one layer at half the depth, with no z speed.
