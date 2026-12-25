@@ -258,6 +258,45 @@ Kernels3 :: [].{
 		p.ang_keep.to_bits(),
 	]
 
+	## Write the params window into `e`, as `params_list`, with no list: a list of the words
+	## allocates in each step.
+	put_params : e, Kernels3.Params -> e where [e.u32 : e, U32 -> e]
+	put_params = |e, p|
+		e
+			.u32(p.n)
+			.u32(p.step_lo)
+			.u32(p.step_hi)
+			.u32(p.epoch)
+			.u32(p.asks)
+			.u32(p.large)
+			.u32(p.gw)
+			.u32(p.gh)
+			.u32(p.gd)
+			.u32(p.substeps)
+			.u32(p.dt.to_bits())
+			.u32(p.h.to_bits())
+			.u32(p.gx.to_bits())
+			.u32(p.gy.to_bits())
+			.u32(p.gz.to_bits())
+			.u32(p.cell.to_bits())
+			.u32(p.ox.to_bits())
+			.u32(p.oy.to_bits())
+			.u32(p.oz.to_bits())
+			.u32(p.skin.to_bits())
+			.u32(p.friction.to_bits())
+			.u32(p.relax.to_bits())
+			.u32(p.push.to_bits())
+			.u32(p.pose_mode)
+			.u32(p.pose_cap)
+			.u32(p.events_cap)
+			.u32(p.pose_at)
+			.u32(p.event_at)
+			.u32(p.answer_at)
+			.u32(p.pose_words)
+			.u32(p.restitution.to_bits())
+			.u32(p.lin_keep.to_bits())
+			.u32(p.ang_keep.to_bits())
+
 	body_at : List(U8), U64 -> Kernels3.Body
 	body_at = |b, i| {
 		f = |k| Words.get_f32(b, 76 * i + 4 * k)
@@ -1730,6 +1769,19 @@ expect {
 	p = { n: 3, step_lo: 4, step_hi: 5, epoch: 6, asks: 7, large: 8, gw: 9, gh: 10, gd: 11, substeps: 4, dt: 0.5, h: 0.125, gx: 1.5, gy: -2.5, gz: 0.25, cell: 3.0, ox: 4.0, oy: 5.0, oz: 6.0, skin: 0.25, friction: 0.5, relax: 1.0, push: 3.0, pose_mode: 1, pose_cap: 11, events_cap: 12, pose_at: 256, event_at: 512, answer_at: 768, pose_words: 14, restitution: 0.75, lin_keep: 0.875, ang_keep: 0.625 }
 	w = Kernels3.params_list(p)
 	w.len() == 33 and Kernels3.params_of(Words.bytes_of(w)) == p
+}
+
+Words32 := { words : List(U32) }.{
+	u32 : Words32, U32 -> Words32
+	u32 = |w, v| { words: w.words.append(v) }
+}
+
+# `put_params` writes the words of `params_list`.
+expect {
+	p = { n: 3, step_lo: 4, step_hi: 5, epoch: 6, asks: 7, large: 8, gw: 9, gh: 10, gd: 11, substeps: 4, dt: 0.5, h: 0.125, gx: 1.5, gy: -2.5, gz: 0.25, cell: 3.0, ox: 4.0, oy: 5.0, oz: 6.0, skin: 0.25, friction: 0.5, relax: 1.0, push: 3.0, pose_mode: 1, pose_cap: 11, events_cap: 12, pose_at: 256, event_at: 512, answer_at: 768, pose_words: 14, restitution: 0.75, lin_keep: 0.875, ang_keep: 0.625 }
+	empty : Words32
+	empty = { words: [] }
+	Kernels3.put_params(empty, p).words == Kernels3.params_list(p)
 }
 
 # One solve turn of a cube that sinks 0.1 into a static floor at 4 points: the 4 points are

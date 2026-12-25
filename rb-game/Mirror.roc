@@ -57,11 +57,16 @@ Mirror :: { links : List(Mirror.Entry), stamp : U64, count : U64 }.{
 	## Bring the proxies up to the home's view. A full guest world skips the body; it is tried
 	## again in the next step.
 	update : Mirror, Sim(h), Sim(g), Mirror.Rule -> (Mirror, Sim(g))
-	update = |m, home, guest, rule| {
+	update = |m, home, guest, rule| Mirror.update_as(m, home, guest, rule, |shape| shape)
+
+	## As `update`, but the proxy of a home body has the shape `proxy_of` gives for its shape: a
+	## guest world that holds fewer shapes (a GPU world has no capsules) takes a box for them.
+	update_as : Mirror, Sim(h), Sim(g), Mirror.Rule, (Phys.Shape -> Phys.Shape) -> (Mirror, Sim(g))
+	update_as = |m, home, guest, rule, proxy_of| {
 		{ links, stamp, count: had } = m
 		now = stamp + 1
 		start = { links, guest, count: had, now }
-		done = home.fold_bodies(start, |acc, body, pose| place(acc, home, rule, body, pose))
+		done = home.fold_bodies(start, |acc, body, pose| place(acc, home, rule, proxy_of, body, pose))
 		swept = sweep(done)
 		({ links: swept.links, stamp: now, count: swept.count }, swept.guest)
 	}
@@ -70,8 +75,8 @@ Mirror :: { links : List(Mirror.Entry), stamp : U64, count : U64 }.{
 Work(g) : { links : List(Mirror.Entry), guest : Sim(g), count : U64, now : U64 }
 
 # Drive the proxy of one home body, or add it.
-place : Work(g), Sim(h), Mirror.Rule, Phys.Body, Phys.Pose -> Work(g)
-place = |acc, home, rule, body, pose| {
+place : Work(g), Sim(h), Mirror.Rule, (Phys.Shape -> Phys.Shape), Phys.Body, Phys.Pose -> Work(g)
+place = |acc, home, rule, proxy_of, body, pose| {
 	{ links, guest, count, now } = acc
 	i = body.slot().to_u64()
 	old = links.get(i) ?? { on: False, gen: 0, guest: Phys.Body.make(0, 0), seen: 0 }
@@ -84,7 +89,7 @@ place = |acc, home, rule, body, pose| {
 		match home.shape(body) {
 			Ok(shape) =>
 				if (rule.take)(body, shape) {
-					(added, got) = cleared.add({ kind: Kinematic, shape, material: 0, layer: rule.layer, mask: rule.mask, report: rule.report, bullet: False, at: pose })
+					(added, got) = cleared.add({ kind: Kinematic, shape: proxy_of(shape), material: 0, layer: rule.layer, mask: rule.mask, report: rule.report, bullet: False, at: pose })
 					match got {
 						Ok(proxy) => { links: links.set(i, { on: True, gen: body.gen(), guest: proxy, seen: now }) ?? [], guest: added, count: had + 1, now }
 						Err(_) => { links: links.set(i, empty) ?? [], guest: added, count: had, now }
@@ -182,6 +187,16 @@ expect {
 	(m2, g2) = Mirror.new(8).update(home, world(1), all)
 	(m3, _) = m2.update(home, g2, all)
 	m1.count() == 1 and m1.proxy(Phys.Body.make(1, 0)).is_ok() and m2.count() == 1 and m3.count() == 1
+}
+
+# `update_as` gives the proxy the mapped shape.
+expect {
+	home = viewed(home_with([1]))
+	cube : Phys.Shape -> Phys.Shape
+	cube = |_| Box({ hx: 0.5, hy: 0.5, hz: 0.5 })
+	(m, guest) = Mirror.new(8).update_as(home, world(8), all, cube)
+	proxy = m.proxy(Phys.Body.make(0, 0)) ?? Phys.Body.make(9, 9)
+	m.count() == 1 and guest.shape(proxy) == Ok(Box({ hx: 0.5, hy: 0.5, hz: 0.5 }))
 }
 
 Spots := { seen : List((U32, F32)) }.{

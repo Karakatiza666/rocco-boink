@@ -5,9 +5,10 @@ hitscan ray along the look. A hit on the hider counts as found and puts the hide
 place. A hit on a real prop costs one point of the hunter's 10. A bot plays the hider: it walks,
 hops and locks in place (a locked hider stops). It looks like a large crate.
 
-The rules are in the package `examples/prophunt3d/hunt3` (`Hunt3`). The game uses `rb-game`
-(`Loop`, `Link`), `rb-phys`, `rb-phys-cpu` (the 3D world), `rb-phys-worker` (`Port`), `rb-draw`
-(`Solid`), `rb-input` and `rocco-math` (`Camera`).
+The rules are in the package `examples/prophunt3d/hunt3` (`Hunt3`); the loopback channel is
+`Net` of `examples/prophunt/hunt`. The game uses `rb-game` (`Loop`, `Link`, `Mirror`), `rb-phys`,
+`rb-phys-cpu` (the 3D worlds), `rb-phys-worker` (`Port`), `rb-phys-auto`, `rb-phys-gpu`,
+`rb-cloth`, `rb-draw` (`Solid`), `rb-input` and `rocco-math` (`Camera`).
 
 | Part | Content |
 | --- | --- |
@@ -31,21 +32,29 @@ A motion of the mouse to the right lowers the yaw, a motion down lowers the pitc
 `Camera`). A pad holds the absolute yaw and pitch, so the same pads give the same steps on each
 peer.
 
+Click a mode button, then click the canvas.
+
 ## Modes
 
 | Mode | Worlds | What it shows |
 | --- | --- | --- |
 | Local | one gameplay world in a Web Worker (`Port`, `Fixed(2)`) | local play |
-| no WebGPU | the same | the world steps and the HUD counts; nothing is drawn; the note says why |
+| Lockstep | two peers, each in its own Worker, with `Lockstep` sync | each peer gets the pads of the other over a loopback 4 steps late; the HUD compares the state hashes of the two peers in each step. The camera turns at once; the pad takes effect in its booked step |
+| Server | a client (`Predict`) and a server (`Authority`) | the client predicts its hunter; each 15 steps the server sends a snapshot 4 frames late, and the client corrects from it; the shot is checked against the view that the client saw |
+| no WebGPU | Local | the worlds step and the HUD counts; nothing is drawn; the note says why |
 
-Lockstep and Server modes, the effects world on the GPU and the cloth curtains are not in this
-version. Their places in the code:
+## Cosmetic effects
 
-| Hook | Where |
+No game rule reads these. They are outside the lockstep hashes and the server.
+
+| Effect | Content |
 | --- | --- |
-| more modes | `Mode` and `react` of `app.roc`; `Hunt3.play_at` takes the view of a shot (server), `Hunt3.predict` places the hider from the server (client) |
-| a second world, snapshots | `Worlds` of `app.roc`; the config hashes each step and keeps 32 views |
-| the effects world and mirrors | `seal` of `app.roc`; `Score.burst` and `Score.hit` give the place of a hit |
+| Effects world | `Cosmetic`, `D3`, on `GpuBack` (else on the CPU, `Auto`): 40 pieces of debris with restitution, the room, mirrors of the props and the hider (`Mirror.update_as`; a capsule becomes a box), and a box that follows the hunter |
+| Hit | 8 pieces of debris come out before the hit and fly back toward the shooter |
+| Curtains | two `rb-cloth` sheets of 24 by 24 vertices in a wind, which mirror the near bodies (`Cloth.mirror_all`), drawn by `Solid.mesh_stream`; only with WebGPU |
+
+The mirrors move only in a step that the effects world can seal. A slow GPU holds the world for
+some steps, and the game does not wait.
 
 ## Run it in a browser
 
@@ -63,15 +72,19 @@ Local, then click the canvas.
 
 `tests/prophunt3d/run.sh [checkout] [turns] [runs...]` builds the game with `--opt=speed` and
 runs `tests/prophunt3d/prophunt3d_web.mjs` in headless Chromium (WebGPU on SwiftShader) with a
-key and mouse script. The runs are `local` (the look under the pointer lock) and `nogpu` (no
-WebGPU; the look by a drag with the secondary button).
+key and mouse script. The runs are `local`, `lockstep`, `server` (the look under the pointer
+lock) and `nogpu` (no WebGPU; the look by a drag with the secondary button).
 
 | Check | Bar |
 | --- | --- |
-| Depth probe (local) | at the start the near lamp hides the divider behind it, which is drawn after it; the divider shows beside the lamp; the sky in a corner |
+| Depth probe (WebGPU) | at the start the near lamp hides the divider behind it, which is drawn after it; the divider shows beside the lamp; the sky in a corner |
+| Curtains (WebGPU) | dark red points of a curtain after the warm-up |
 | Steps, shots, look | the steps run, the hunter shoots, the mouse turns the look |
 | Lost results | 0 |
-| Draws (local) | 5 indexed draws in each drawing turn, 6 in third person; none in `nogpu` |
-| Allocations | every turn allocates at most 2 times, also a turn of more steps |
+| Lockstep | the state hashes of the two peers are equal in every compared step |
+| Server | snapshots come, the client corrects, the server gets the shots |
+| Effects world | it steps with mirrors, on the GPU (on the CPU in `nogpu`) |
+| Draws (WebGPU) | 9 indexed draws in each drawing turn, 10 in third person; none in `nogpu` |
+| Allocations | every turn allocates at most 2 times, also a turn of more steps; in `server`, a snapshot turn once more |
 | Command list | it stays in its place |
 | Page errors | none |

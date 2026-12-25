@@ -44,4 +44,5 @@ MUTANTS = [
     ("lags of 3 are dropped", "Replay.roc", "step - view > 3", "step - view > 2"),
     ("one bit a step", "Replay.roc", "((noted_steps % 32) * 2)", "(noted_steps % 32)"),
     ("the note reads lag 0 as a view", "Replay.roc", "if (lag == 0) Free else At(step - lag)", "At(step - lag)"),
+    ("update_as keeps the home shape", "Mirror.roc", "shape: proxy_of(shape), material: 0,", "shape, material: 0,"),
 ]

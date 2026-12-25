@@ -4,6 +4,7 @@
 PACKAGE = "rb-phys-gpu"
 
 MUTANTS = [
+    ("3D: the params window skips a word", "Kernels3.roc", "\t\t\t.u32(p.substeps)\n", ""),
     ("a world above the limit is planned", "GpuBack.roc", "c.capacity > GpuBack.max_capacity", "Bool.False"),
     # Kernels.roc
     ("integrate: a kinematic body coasts", "Kernels.roc", "{ x: b.x, y: b.y, vx: 0.0, vy: 0.0, ox: b.x, oy: b.y }", "{ x: b.x + b.vx * dt, y: b.y + b.vy * dt, vx: b.vx, vy: b.vy, ox: b.x, oy: b.y }"),

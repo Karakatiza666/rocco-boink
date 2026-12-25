@@ -555,11 +555,7 @@ GpuBack(b, p) :: {
 					lin_keep: 1.0 / (1.0 + o.linear_damping * ($dt / o.substeps.to_f32())),
 					ang_keep: 1.0 / (1.0 + o.angular_damping * ($dt / o.substeps.to_f32())),
 				}
-				var $p = st.params($pen, 0, 4 * Kernels3.params_words)
-				for w in Kernels3.params_list(p3) {
-					$p = $p.u32(w)
-				}
-				$p
+				Kernels3.put_params(st.params($pen, 0, 4 * Kernels3.params_words), p3)
 			} else {
 				st.params($pen, 0, 4 * Kernels.params_words)
 					.u32(n)

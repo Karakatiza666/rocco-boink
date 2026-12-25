@@ -93,8 +93,8 @@ Each folder holds one package. Its `main.roc` is the entry point. The three pack
 built yet (`rb-assets`, `rb-lint`, `rb-sound`) hold only a `README.md` that says so. `examples/rocks` is the first game (its README says how to run
 it). `examples/sparks` shows `rb-particles`; `examples/fluid` shows `rb-fluid` (a dam break) and `examples/smoke` its grid fluid; `examples/pile` is a game with physics.
 `examples/prophunt` is a prop hunt with local play, lockstep peers, a server and a client, and
-an effects world on the GPU. `examples/prophunt3d` is a prop hunt in 3D (local play, mouse look,
-drawn by `Solid`). `examples/solid` shows the 3D meshes of `Solid`; `examples/cloth` shows a curtain of `rb-cloth`.
+an effects world on the GPU. `examples/prophunt3d` is a prop hunt in 3D (the same three modes,
+mouse look, drawn by `Solid`, a `D3` effects world on the GPU and cloth curtains). `examples/solid` shows the 3D meshes of `Solid`; `examples/cloth` shows a curtain of `rb-cloth`.
 `examples/crowd` shows `rb-crowd`: two crowds that cross a maze.
 `examples/rays` casts rays through a linear BVH (`Lbvh`) on the GPU.
 `examples/cull` culls 8,192 shapes on the GPU with `rb-cull` and draws them with indirect draws.

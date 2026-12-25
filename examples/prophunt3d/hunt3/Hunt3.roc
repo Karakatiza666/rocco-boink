@@ -12,6 +12,7 @@ import math.Math
 import math.Vec3
 import phys.Phys
 import phys.Sim
+import phys.Snapshot
 import phys.Wire
 import cpu.Inline
 
@@ -30,6 +31,9 @@ Hunt3 :: [].{
 
 	## `burst`: a hit in this step, at `hit`; `hit_found`: the hit was the hider.
 	Score : { shots : U64, found : U64, wrong : U64, hunter_hp : U64, rounds : U64, cool : U64, burst : Bool, hit_found : Bool, hit : Vec3.Vec3 }
+
+	## The pads of one step, and which of them came (`book`).
+	Entry : { step : U64, hunter : Hunt3.Pad, hider : Hunt3.Pad, got_hunter : Bool, got_hider : Bool }
 
 	idle : Hunt3.Pad
 	idle = { fwd: 0, side: 0, yaw: 0, pitch: 0, jump: False, fire: False, lock: False }
@@ -244,6 +248,39 @@ Hunt3 :: [].{
 		{ ..Hunt3.idle, fwd: if (near) 0 else 1, yaw: Math.atan2({ x: dz, y: dx }), jump: tick % 83 == 0 and !near, lock: near and phase % 2 == 0 }
 	}
 
+	## The pose of `body` in the bytes of a snapshot (`Snapshot` words).
+	snapshot_pose : List(U8), Phys.Body -> Try(Phys.Pose, [Missing])
+	snapshot_pose = |bytes, body| find_body(bytes, body, 0, Wire.word_at(bytes, 12).to_u64())
+
+	## A book of the pads of `capacity` steps, by step.
+	book : U64 -> List(Hunt3.Entry)
+	book = |capacity| List.repeat(empty_entry(0), capacity.max(1))
+
+	## Put the pad of one role for `step`. An entry of an older step is cleared first.
+	put : List(Hunt3.Entry), U64, [Hunter, Hider], Hunt3.Pad -> List(Hunt3.Entry)
+	put = |b, step, role, pad| {
+		i = step % b.len()
+		old = b.get(i) ?? empty_entry(step)
+		e = if (old.step == step) old else empty_entry(step)
+		next =
+			match role {
+				Hunter => { ..e, hunter: pad, got_hunter: True }
+				Hider => { ..e, hider: pad, got_hider: True }
+			}
+		if i < b.len() {
+			b.set(i, next) ?? []
+		} else {
+			b
+		}
+	}
+
+	## The pads of `step`, and whether both came.
+	entry : List(Hunt3.Entry), U64 -> (Hunt3.Entry, Bool)
+	entry = |b, step| {
+		e = b.get(step % b.len()) ?? empty_entry(0)
+		if (e.step == step) (e, e.got_hunter and e.got_hider) else (empty_entry(step), False)
+	}
+
 	## The distance of two poses.
 	distance : Phys.Pose, Phys.Pose -> F32
 	distance = |a, b| {
@@ -256,6 +293,20 @@ Hunt3 :: [].{
 
 pi : F32
 pi = 3.14159265
+
+empty_entry : U64 -> Hunt3.Entry
+empty_entry = |step| { step, hunter: Hunt3.idle, hider: Hunt3.idle, got_hunter: False, got_hider: False }
+
+find_body : List(U8), Phys.Body, U64, U64 -> Try(Phys.Pose, [Missing])
+find_body = |bytes, body, i, count|
+	if i >= count {
+		Err(Missing)
+	} else {
+		match Snapshot.body_at(bytes, 16 + i * Snapshot.body_words * 4) {
+			Ok(b) => if (b.slot == body.slot() and b.gen == body.gen()) Ok(b.pose) else find_body(bytes, body, i + 1, count)
+			Err(_) => Err(Missing)
+		}
+	}
 
 fixed : F32, F32, F32, F32, F32, F32 -> Phys.Spec
 fixed = |x, y, z, hx, hy, hz| { kind: Static, shape: Box({ hx, hy, hz }), material: 0, layer: 4, mask: 7, report: False, bullet: False, at: { ..Phys.identity, x, y, z } }
@@ -627,4 +678,22 @@ expect {
 	p = s1.pose(rs.hider) ?? Phys.identity
 	h = s1.pose(rs.hunter) ?? Phys.identity
 	about(p.x, -2.0, 0.01) and about(p.z, 5.0, 0.01) and p.y < 3.0 and p.y > 2.8 and h.z > -8.0
+}
+
+# The book keeps the pads of a step; a later step of the same place clears the old one.
+expect {
+	b = Hunt3.put(Hunt3.book(4), 1, Hunter, { ..Hunt3.idle, fwd: 1 })
+	(e1, both1) = Hunt3.entry(b, 1)
+	b2 = Hunt3.put(b, 1, Hider, Hunt3.idle)
+	(e2, both2) = Hunt3.entry(b2, 1)
+	(e5, both5) = Hunt3.entry(Hunt3.put(b2, 5, Hunter, Hunt3.idle), 5)
+	(e1b, _) = Hunt3.entry(b2, 5)
+	e1.hunter.fwd == 1 and !both1 and both2 and e2.hunter.fwd == 1 and e5.hunter.fwd == 0 and !both5 and e1b.step == 5 and !e1b.got_hunter
+}
+
+# A snapshot gives the pose of a body; a body that is not in it is missing.
+expect {
+	pose = { ..Phys.identity, x: 1, y: 2, z: 3, qy: 0.6, qw: 0.8 }
+	bytes = Snapshot.encode({ step: 7, bodies: [{ slot: 12, gen: 0, kind: Character, shape: Capsule({ r: 0.35, half: 0.5 }), material: 0, layer: 2, mask: 7, report: True, bullet: False, pose, velocity: { vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0 }, asleep: False }], private: NoPrivate })
+	Hunt3.snapshot_pose(bytes, Hunt3.roles.hunter) == Ok(pose) and Hunt3.snapshot_pose(bytes, Hunt3.roles.hider) == Err(Missing)
 }

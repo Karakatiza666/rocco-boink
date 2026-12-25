@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # examples/prophunt3d in headless Chromium (WebGPU on SwiftShader), on a check build of the
-# roc-boink web host (tests/prophunt3d/prophunt3d_web.mjs). Two runs of a fresh page each:
-#   local  one gameplay world in a Worker, scripted keys and mouse look, drawn by Solid: the
-#          depth probe at the start, at most 2 allocations a turn
-#   nogpu  local play with no WebGPU: the world steps, nothing is drawn
+# roc-boink web host (tests/prophunt3d/prophunt3d_web.mjs). Four runs of a fresh page each:
+#   local     one gameplay world in a Worker, scripted keys and mouse look, drawn by Solid: the
+#             depth probe at the start, at most 2 allocations a turn
+#   lockstep  two peers over a loopback: the state hashes are equal in every step
+#   server    a client and a server with a delay: the client corrects from snapshots
+#   nogpu     local play with no WebGPU: the effects world runs on the CPU, nothing is drawn
 # Usage: tests/prophunt3d/run.sh [checkout] [turns] [runs...]. The checkout is a roc-boink checkout
 # whose web hosts are built (`zig build host`), with its tools/ (node, Playwright, Chromium). It
 # defaults to .tmp/roc-boink; a given one is linked there.
@@ -13,7 +15,7 @@ cd "$root"
 boink=${1:-.tmp/roc-boink}
 turns=${2:-1200}
 shift $(( $# > 2 ? 2 : $# ))
-runs=${*:-local nogpu}
+runs=${*:-local lockstep server nogpu}
 mkdir -p .tmp/prophunt3d .tmp/cache
 . tests/checkout.sh
 checkout "$boink" prophunt3d

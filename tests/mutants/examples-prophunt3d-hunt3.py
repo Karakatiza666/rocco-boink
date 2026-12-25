@@ -41,4 +41,8 @@ MUTANTS = [
     ("every prop is a box", "Hunt3.roc", "\t\t1 => prop(Sphere({ r: s }), x, base + s, z)", "\t\t1 => prop(Box({ hx: s, hy: s, hz: s }), x, base + s, z)"),
     ("props on tables are put in the table", "Hunt3.roc", "base = if (on_table) 1.0 else 0.0", "base = 0.0"),
     ("a prop in the probe lane", "Hunt3.roc", "x = -10.0 + 4.0 * col.to_f32()", "x = -8.0 + 4.0 * col.to_f32()"),
+    ("an entry of an older step is kept", "Hunt3.roc", "e = if (old.step == step) old else empty_entry(step)", "e = old"),
+    ("an entry of another step is read", "Hunt3.roc", "if (e.step == step) (e, e.got_hunter and e.got_hider) else (empty_entry(step), False)", "(e, e.got_hunter and e.got_hider)"),
+    ("a half entry is whole", "Hunt3.roc", "(e, e.got_hunter and e.got_hider)", "(e, e.got_hunter)"),
+    ("the snapshot pose of any body", "Hunt3.roc", "if (b.slot == body.slot() and b.gen == body.gen()) Ok(b.pose)", "if (Bool.True) Ok(b.pose)"),
 ]
