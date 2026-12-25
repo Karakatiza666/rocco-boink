@@ -51,18 +51,17 @@ scenes are those of the examples. A different GPU or driver gives different numb
 | Package | Items at 2 ms per step | Scene and settings |
 | --- | --- | --- |
 | `cloth` | about 14,000 vertices | 8 substeps of 1 iteration |
-| `fluid` `Sph` | about 1,100 particles | the dam break of `examples/fluid` |
+| `fluid` `Sph` | about 7,000 particles | the dam break of `examples/fluid` |
 | `fluid` `Smoke` | about 80,000 cells | 30 pressure iterations |
-| `crowd` | about 2,500 agents with the field relaxed each step, about 3,000 with a settled field | grid of the same agent density as `examples/crowd`, 8 relax passes |
+| `crowd` | 8,192 agents (the limit): 0.4 ms with a settled field, 0.9 ms with the field relaxed each step | grid of the same agent density as `examples/crowd`, 8 relax passes |
 | `cull` | 262,144 instances (the limit) | 3 levels of detail |
-| `particles` | about 600,000 particles, about 8,000 with contacts | radius 3, bounds that grow with the count |
-| `Lbvh` of `gpu-prims`, refit and 4,096 rays | about 50,000 boxes | the moving boxes of `examples/rays` |
-| `Lbvh` of `gpu-prims`, build and 4,096 rays | none: 5.6 ms at 1,500 boxes, 10 ms at 8,192, 49 ms at 32,768 | the same |
+| `particles` | about 600,000 particles, about 40,000 with contacts | radius 3, bounds that grow with the count |
+| `Lbvh` of `gpu-prims`, refit and 4,096 rays | about 65,000 boxes | the moving boxes of `examples/rays` |
+| `Lbvh` of `gpu-prims`, build and 4,096 rays | about 30,000 boxes | the same |
 | `phys-gpu`, 3D | none: 6 to 7 ms from 64 to 1,000 bodies, 9 ms at 4,000, 16 ms at 10,000 | boxes and spheres that fall between walls, 8 substeps |
 
-Most of the time of the `Lbvh` build, and a large part of the time of `Sph` and `crowd`, is the
-top level of `Scan`: one invocation reads the whole bound buffer. A change of that kernel will
-change these numbers.
+Other programs used the GPU at times while `Sph`, `crowd`, the contacts and `Lbvh` were
+measured. Read those counts as approximate.
 
 ## Hosts
 
