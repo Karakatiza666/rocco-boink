@@ -23,6 +23,9 @@ function parse(line) {
 
 // The words of a `core.Encoder` list as the records of the other cases: WriteBuffer (0x0201)
 // and DispatchGroups (0x0205) with its entries.
+// No case of this repository prints a `list` or a `draw`: tests/rocco/web.sh of roc-boink runs
+// this file from its pinned checkout of this repository on its particle cases
+// (tests/rocco/particles). Keep this decoder and the particle draw check below.
 function decode(hex, kernels) {
   const list = Buffer.from(hex, 'hex');
   const u = (i) => list.readUInt32LE(4 * i);
