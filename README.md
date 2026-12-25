@@ -2,7 +2,7 @@
 
 Game packages for roc-boink (https://github.com/Karakatiza666/roc-boink). They give a game entity
 stores, systems, sprite drawing, physics queries, input actions and the GPU compute path. Sound,
-asset packs, the authoring plugin and build-time lint are not built yet. The packages are pure Roc. They need roc-boink as the host and the Roc
+asset packs, sound and build-time lint are not built yet. The packages are pure Roc. They need roc-boink as the host and the Roc
 compiler named in `.roc-version`.
 
 ## The roc-boink checkout
@@ -30,8 +30,8 @@ that uses `rb-input` must name the same `core` (`.tmp/roc-boink/packages/core/ma
 | `rb-phys` | one physics API for every backend: `Sim`, the wire format, admission, queries against kept views, snapshots, the state hash (no backend) |
 | `rb-phys-cpu` | the CPU backend of `rb-phys`: a 3D world of spheres, boxes, capsules and static meshes, with characters, bullets, history, corrections, the `Inline` backend and the `Golden` scene with its state hashes |
 | `rb-phys-worker` | the default backend of `rb-phys`: `Port`, which runs the CPU world in a Worker service, and `Service`, the code of that service |
-| `rb-sound` | Not built yet. Planned: speakers paired by id, gain and pan from a listener |
-| `rb-assets` | Not built yet. Planned: asset packs, one load task per pack, handles |
+| `rb-sound` | Not built yet. Planned: speakers paired by id, gain and pan from a listener. The Boink `Audio` glue goes to the adapter `roc-boink/rocco`; the speaker model stays here |
+| `rb-assets` | Not built yet. Planned: asset packs, one load task per pack, handles. Boink-specific asset bundling goes to the roc-boink plugin `plugins/rocco`; the Boink load-task glue goes to the adapter `roc-boink/rocco`; the packs and handles stay here |
 | `rb-input` | input actions for keys, mouse buttons and mouse motion (`Mapper`, `Actions`), bindings in contexts with priorities, modifiers and triggers (`Source`), rebinding with conflicts and saved text (`Rebind`) |
 | `rb-game` | the glue to the roc-boink frame loop: the fixed steps with the physics frame order (`Loop`, `Link`), mirrors of bodies in another world (`Mirror`) and the replay note of `WhenReady` worlds (`Replay`) |
 | `rb-gpu` | GPU stores of streams, compute graphs walked into a command list, their checks, answers through `Late`, and a CPU executor of every graph |
@@ -44,11 +44,11 @@ that uses `rb-input` must name the same `core` (`.tmp/roc-boink/packages/core/ma
 | `rb-cloth` | a grid of cloth up to 128 by 128 vertices on `rb-gpu`: XPBD stretch, shear and bend constraints, pins, gravity, damping, wind, sphere, capsule and box colliders (also from bodies of a world), a ground plane, normals, and the same graph on the CPU executor; the index buffer of the mesh for `Solid.mesh_stream` |
 | `rb-crowd` | crowds on a 2D grid: flow fields to 1 to 4 goal sets (integer distance relaxation and a direction per cell) with a settle count, and steering of up to 8,192 agents along them (separation, alignment, cohesion, speed limit, walls), on `rb-gpu`, and the same graphs on the CPU executor |
 | `rb-fluid` | particle fluids on `rb-gpu` (`Sph`: density, pressure and viscosity of smoothed particle hydrodynamics through the grid of `rb-gpu-prims`): a ring of slots with block emitters, a box of walls, mirrors of gameplay spheres and boxes as colliders, a 3D or a flat fluid, and the same graph on the CPU executor; the particles draw with `Solid.stream` of `rb-draw`. Also a 2D grid fluid with dye (`Smoke`: stable fluids, pressure by Jacobi turns, on storage buffers), which `Field` of `rb-draw` draws |
-| `rb-author` | Not built yet. Planned: optional roc-boink plugin for levels and scripts (build time only) |
-| `rb-lint` | Not built yet. Planned: optional build-time checks of systems |
+| `rb-author` | Moved. Authoring and asset bundling live in the roc-boink plugin `plugins/rocco` (release artifact `plugin-rocco`, Talon name `roc-boink/plugin-rocco`), not in this repo |
+| `rb-lint` | Not built yet. Planned: optional checks of systems. The check is engine-neutral and stays here; its run at build time goes to the roc-boink plugin `plugins/rocco` |
 
-Each folder holds one package. Its `main.roc` is the entry point. The four packages that are not
-built yet (`rb-assets`, `rb-author`, `rb-lint`, `rb-sound`) hold only a `README.md` that says so. `examples/rocks` is the first game (its README says how to run
+Each folder holds one package. Its `main.roc` is the entry point. The three packages that are not
+built yet (`rb-assets`, `rb-lint`, `rb-sound`) hold only a `README.md` that says so. The authoring plugin is not in this repo (see the `rb-author` row). `examples/rocks` is the first game (its README says how to run
 it). `examples/sparks` shows `rb-particles`; `examples/fluid` shows `rb-fluid` (a dam break) and `examples/smoke` its grid fluid; `examples/pile` is a game with physics.
 `examples/prophunt` is a prop hunt with local play, lockstep peers, a server and a client, and
 an effects world on the GPU. `examples/prophunt3d` is a prop hunt in 3D (local play, mouse look,
