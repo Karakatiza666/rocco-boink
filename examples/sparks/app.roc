@@ -6,6 +6,7 @@ app [Model, main] {
 	math: "../../packages/math/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
 	rb: "../../packages/core/main.roc",
+	rocco: "../../.tmp/rocco/main.roc",
 }
 
 import core.App
@@ -16,7 +17,6 @@ import core.Gpu
 import core.GpuDevice
 import core.Io
 import core.Lens
-import core.Render
 import core.View
 import html.Html exposing [attr, el, text, text_of]
 import rb.Store
@@ -25,6 +25,8 @@ import draw.Pen
 import draw.Sprites
 import fx.Particles
 import math.Math
+import rocco.RoccoFrame
+import rocco.RoccoGpu
 
 # A fountain of sparks over three balls that drift: the balls are sprites of draw and
 # mirrors of an particles population, the sparks collide with them, with the walls and
@@ -78,13 +80,13 @@ Play : { sprites : Draw, sparks : Sparks, list : Encoder, balls : Store(Ball), t
 Model : { play : Play, note : Str }
 
 frame_spec : Frame.Spec
-frame_spec = { surface: "board", at: "play", labels: ["tick"], ui_every_ns: 250000000 }
+frame_spec = RoccoFrame.spec("board", "play", ["tick"])
 
 main = App.{ init!, view, game: Frame.loop(frame_spec, Lens.new(|m| m.play, |m, f| { ..m, play: f(m.play) }), frame_step, out) }
 
 init! : Str, Ctx(Model) => Model
 init! = |_flags, ctx| {
-	ctx.run!(|io| run!(io))
+	ctx.run!(|io| RoccoGpu.run!(io, scene!, |m, note| { ..m, note }))
 	balls = Store.with_capacity(3)
 		.spawn({ x: 200, y: 420, vx: 50, vy: 30 }).0
 		.spawn({ x: 420, y: 330, vx: -40, vy: 25 }).0
@@ -122,25 +124,20 @@ frame_step = |play, _input| {
 	drawn = sprites.begin({ width: 800, height: 600 }).batch(moved, 1, 8).finish()
 	empty = list.reset()
 	match sparks {
-		Loading => { sprites: drawn, sparks: Loading, list: empty.padded(drawn.commands().drop_first(4)), balls: moved, tick: tick + 1 }
+		Loading => { sprites: drawn, sparks: Loading, list: RoccoFrame.commands(empty, drawn), balls: moved, tick: tick + 1 }
 		On(on) => {
 			{ fx: sim, scene } = on
 			mirrored = moved.fold_poses(1, sim.clear_mirrors(), |s, b, _| mirror_of(s, b))
 			(emitted, p1) = mirrored.emit(empty, fountain(tick))
 			(stepped, p2) = emitted.step(p1, step_dt)
-			p3 = stepped.draw(p2.padded(drawn.commands().drop_first(4)), scene)
+			p3 = stepped.draw(RoccoFrame.commands(p2, drawn), scene)
 			{ sprites: drawn, sparks: On({ fx: stepped, scene }), list: p3, balls: moved, tick: tick + 1 }
 		}
 	}
 }
 
 out : Play -> Frame.Out
-out = |play| {
-	commands: play.list.bytes(),
-	changed: 1,
-	run: Continue,
-	on_arrival: Bool.False,
-}
+out = |play| RoccoFrame.out(play.list.bytes(), 1, Bool.False)
 
 atlas_color : U32, F32, F32 -> U32
 atlas_color = |cell, u, v| if (cell == 0) Sprites.disc(0x00603020, u, v) else Sprites.disc(0x0040C0FF, u, v)
@@ -148,9 +145,8 @@ atlas_color = |cell, u, v| if (cell == 0) Sprites.disc(0x00603020, u, v) else Sp
 # The GPU objects, then a new target at each resize.
 scene! : Io(Model) => Try({}, GpuDevice.Error)
 scene! = |io| {
-	device = GpuDevice.open!(io)?
-	render = Render.on(device)
-	var $surface = device.target!("board")?
+	screen = RoccoGpu.open!(io, "board")?
+	{ device, render, surface, size: _ } = screen
 	atlas = Sprites.atlas(2, 32, atlas_color)
 	texture = device.texture!({ width: atlas.width, height: atlas.height, format: Rgba8, usage: [Sampled], owner: App }, atlas.bytes)?
 	sampler = device.sampler!({ filter: Linear, wrap: Clamp })?
@@ -170,14 +166,10 @@ scene! = |io| {
 	buffers = sim.buffers()
 	group_a = render.bind_group!(spark_pipeline, 0, [Buf(view_buffer, 0, 0), Buf(buffers.a.buf, 0, 0), Tex(texture), Samp(sampler)])?
 	group_b = render.bind_group!(spark_pipeline, 0, [Buf(view_buffer, 0, 0), Buf(buffers.b.buf, 0, 0), Tex(texture), Samp(sampler)])?
-	balls_scene = { target: $surface.id, pipeline: ball_pipeline.id, group: ball_group.id, view: view_buffer.id, instances: instances.id, cells: 2, clear: { r: 0.02, g: 0.02, b: 0.08, a: 1 } }
-	sparks_scene = { target: $surface.id, pipeline: spark_pipeline.id, a: group_a.id, b: group_b.id }
+	balls_scene = { target: surface.id, pipeline: ball_pipeline.id, group: ball_group.id, view: view_buffer.id, instances: instances.id, cells: 2, clear: { r: 0.02, g: 0.02, b: 0.08, a: 1 } }
+	sparks_scene = { target: surface.id, pipeline: spark_pipeline.id, a: group_a.id, b: group_b.id }
 	io.write!(|m| { ..m, play: { ..m.play, sprites: m.play.sprites.ready(balls_scene), sparks: On({ fx: sim, scene: sparks_scene }) } })
-	while Bool.True {
-		$surface = device.resized!($surface)?
-		target = $surface.id
-		io.write!(|m| { ..m, play: retarget(m.play, target) })
-	}
+	RoccoGpu.follow!(io, screen, |m, t| { ..m, play: retarget(m.play, t.target) })
 }
 
 retarget : Play, U64 -> Play
@@ -189,17 +181,6 @@ retarget = |play, target| {
 	}
 	{ sprites: sprites.retarget(target), sparks: next, list, balls, tick }
 }
-
-run! : Io(Model) => Try({}, [Canceled])
-run! = |io|
-	match scene!(io) {
-		Ok({}) => Ok({})
-		Err(Canceled) => Err(Canceled)
-		Err(e) => {
-			io.write!(|m| { ..m, note: GpuDevice.message(e) })
-			Ok({})
-		}
-	}
 
 view : View(Model)
 view =

@@ -7,6 +7,7 @@ app [Model, main] {
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
 	phys: "../../packages/phys/main.roc",
 	rb: "../../packages/core/main.roc",
+	rocco: "../../.tmp/rocco/main.roc",
 	worker: "../../packages/phys-worker/main.roc",
 }
 
@@ -16,9 +17,7 @@ import core.Frame
 import core.GpuDevice
 import core.Io
 import core.Lens
-import core.Render
 import core.View
-import core.Worker
 import cpu.Inline
 import draw.Draw
 import draw.Pen
@@ -32,7 +31,9 @@ import rb.Game
 import rb.Store
 import html.Html exposing [attr, el, text_of]
 import worker.Port
-import worker.Service
+import rocco.RoccoFrame
+import rocco.RoccoGpu
+import rocco.RoccoWorker
 
 # Balls that drop into a box and pile up (README.md of this folder). The gameplay world runs in
 # a Web Worker (`Port`); the same script runs in a world on the main thread (`Inline`) and each
@@ -370,12 +371,9 @@ spec = {
 Model : { play : Loop.State(W, {}), note : Str }
 
 frame_spec : Frame.Spec
-frame_spec = { surface: "board", at: "play", labels: Game.labels(spec).map(|l| "game.${l}"), ui_every_ns: 250000000 }
+frame_spec = RoccoFrame.spec("board", "play", RoccoFrame.game_labels(spec))
 
-phys_worker : Worker.Service
-phys_worker = Worker.service(Service.name, Service.start, Service.step)
-
-main = App.{ init!, view, game: Frame.loop(frame_spec, Lens.new(|m| m.play, |m, f| { ..m, play: f(m.play) }), frame_step, Loop.out), services: [phys_worker] }
+main = App.{ init!, view, game: Frame.loop(frame_spec, Lens.new(|m| m.play, |m, f| { ..m, play: f(m.play) }), frame_step, Loop.out), services: [RoccoWorker.phys] }
 
 start_of : Phys.Config, b -> Sim(b) where [b.caps : b -> Phys.Caps]
 start_of = |c, backend| Sim.start(c, backend) ?? crash "the world does not take this config"
@@ -385,7 +383,7 @@ limits = [64, 16]
 
 init! : Str, Ctx(Model) => Model
 init! = |_flags, ctx| {
-	ctx.run!(|io| run!(io))
+	ctx.run!(|io| RoccoGpu.run!(io, scene!, |m, note| { ..m, note }))
 	ctx.run!(open!)
 	{
 		play: Loop.start(
@@ -417,21 +415,21 @@ init! = |_flags, ctx| {
 # The load task of the physics: open the service, then start the world on its port.
 open! : Io(Model) => Try({}, [Canceled])
 open! = |io| {
-	match Worker.open!(io, phys_worker, Service.start_bytes([])) {
-		Ok(port) => io.write!(|m| on_open(m, Worker.port_id(port)))
-		Err(e) => io.write!(|m| { ..m, note: Worker.message(e) })
+	match RoccoWorker.open_phys!(io) {
+		Ok(port) => io.write!(|m| on_open(m, port))
+		Err(message) => io.write!(|m| { ..m, note: message })
 	}
 	Ok({})
 }
 
-on_open : Model, U32 -> Model
+on_open : Model, Port -> Model
 on_open = |m, port| {
 	{ play, note } = m
 	{ game, draw, contacts, effects, held } = play
 	{ user, engine } = game
 	{ phys, balls: b, chips: c, contacts: n, sparks, lost, different, compared } = user
 	{ opened: _, sim: _, reference, fx, mirror, handles, spawned } = phys
-	next = { opened: True, sim: start_of(config, Port.new(port)), reference, fx, mirror, handles, spawned }
+	next = { opened: True, sim: start_of(config, port), reference, fx, mirror, handles, spawned }
 	{ play: { game: { user: { phys: next, balls: b, chips: c, contacts: n, sparks, lost, different, compared }, engine }, draw, contacts, effects, held }, note }
 }
 
@@ -451,23 +449,10 @@ atlas_color = |cell, u, v| if (cell == 0) Sprites.disc(0x00FFB060, u, v) else Sp
 # The GPU objects, then a new target at each resize.
 scene! : Io(Model) => Try({}, GpuDevice.Error)
 scene! = |io| {
-	device = GpuDevice.open!(io)?
-	render = Render.on(device)
-	var $surface = device.target!("board")?
-	atlas = Sprites.atlas(2, 16, atlas_color)
-	texture = device.texture!({ width: atlas.width, height: atlas.height, format: Rgba8, usage: [Sampled], owner: App }, atlas.bytes)?
-	sampler = device.sampler!({ filter: Linear, wrap: Clamp })?
-	view_buffer = device.buffer!({ size: Sprites.view_bytes, usage: [Uniform], owner: App })?
-	instances = device.buffer!({ size: Draw.instance_bytes(limits), usage: [Storage], owner: App })?
-	pipeline = render.pipeline!(Sprites.shape(Screen))?
-	group = render.bind_group!(pipeline, 0, [Buf(view_buffer, 0, 0), Buf(instances, 0, 0), Tex(texture), Samp(sampler)])?
-	ready_scene = { target: $surface.id, pipeline: pipeline.id, group: group.id, view: view_buffer.id, instances: instances.id, cells: 2, clear: { r: 0.02, g: 0.02, b: 0.08, a: 1 } }
+	screen = RoccoGpu.open!(io, "board")?
+	ready_scene = RoccoGpu.sprites!(screen, { limits, cells: 2, atlas: Sprites.atlas(2, 16, atlas_color), clear: { r: 0.02, g: 0.02, b: 0.08, a: 1 } })?
 	io.write!(|m| { ..m, play: with_draw(m.play, |d| d.ready(ready_scene)) })
-	while True {
-		$surface = device.resized!($surface)?
-		target = $surface.id
-		io.write!(|m| { ..m, play: with_draw(m.play, |d| d.retarget(target)) })
-	}
+	RoccoGpu.follow!(io, screen, |m, t| { ..m, play: with_draw(m.play, |d| d.retarget(t.target)) })
 }
 
 with_draw : Loop.State(W, {}), (Draw -> Draw) -> Loop.State(W, {})
@@ -475,17 +460,6 @@ with_draw = |play, f| {
 	{ game, draw, contacts, effects, held } = play
 	{ game, draw: f(draw), contacts, effects, held }
 }
-
-run! : Io(Model) => Try({}, [Canceled])
-run! = |io|
-	match scene!(io) {
-		Ok({}) => Ok({})
-		Err(Canceled) => Err(Canceled)
-		Err(e) => {
-			io.write!(|m| { ..m, note: GpuDevice.message(e) })
-			Ok({})
-		}
-	}
 
 number : Str, (Model -> Str) -> View(Model)
 number = |label, f| Html.scope(label, text_of(f))

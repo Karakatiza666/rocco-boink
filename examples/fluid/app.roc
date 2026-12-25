@@ -6,6 +6,7 @@ app [Model, main] {
 	math: "../../packages/math/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
 	rb: "../../packages/core/main.roc",
+	rocco: "../../.tmp/rocco/main.roc",
 }
 
 import core.App
@@ -16,13 +17,14 @@ import core.Gpu
 import core.GpuDevice
 import core.Io
 import core.Lens
-import core.Render
 import core.View
 import html.Html exposing [attr, el, text_of]
 import rb.Store
 import draw.Solid
 import fluid.Sph
 import math.Camera
+import rocco.RoccoFrame
+import rocco.RoccoGpu
 
 # A dam break in a tank: a block of water particles of `fluid` (`Sph`) falls and flows on the
 # GPU, and a red ball, a gameplay object on the CPU, sweeps through it as a sphere collider. The
@@ -115,13 +117,13 @@ Play : { solid : Solid, water : Water, list : Encoder, tank : Store(Prop), balls
 Model : { play : Play, note : Str }
 
 frame_spec : Frame.Spec
-frame_spec = { surface: "board", at: "play", labels: ["tick"], ui_every_ns: 250000000 }
+frame_spec = RoccoFrame.spec("board", "play", ["tick"])
 
 main = App.{ init!, view, game: Frame.loop(frame_spec, Lens.new(|m| m.play, |m, f| { ..m, play: f(m.play) }), frame_step, out) }
 
 init! : Str, Ctx(Model) => Model
 init! = |_flags, ctx| {
-	ctx.run!(|io| run!(io))
+	ctx.run!(|io| RoccoGpu.run!(io, scene!, |m, note| { ..m, note }))
 	{
 		play: {
 			solid: Solid.new(65536 + Solid.instance_bytes(limits)),
@@ -151,7 +153,7 @@ frame_step = |play, _input| {
 	match water {
 		Loading => {
 			done = batched.finish()
-			{ solid: done, water: Loading, list: empty.padded(done.commands().drop_first(4)), tank: walls, balls: moved, size, tick: tick + 1 }
+			{ solid: done, water: Loading, list: RoccoFrame.commands(empty, done), tank: walls, balls: moved, size, tick: tick + 1 }
 		}
 		On(on) => {
 			{ fx: sim, pipeline, poured } = on
@@ -161,35 +163,21 @@ frame_step = |play, _input| {
 			pair = stepped.buffers()
 			buffer = if (stepped.side() == A) pair.a.id else pair.b.id
 			done = batched.stream({ pipeline, buffer, offset: 0, count: stepped.filled(), look: particle_look }).finish()
-			p3 = p2.padded(done.commands().drop_first(4))
+			p3 = RoccoFrame.commands(p2, done)
 			{ solid: done, water: On({ fx: stepped, pipeline, poured: True }), list: p3, tank: walls, balls: moved, size, tick: tick + 1 }
 		}
 	}
 }
 
 out : Play -> Frame.Out
-out = |play| {
-	commands: play.list.bytes(),
-	changed: 1,
-	run: Continue,
-	on_arrival: False,
-}
+out = |play| RoccoFrame.out(play.list.bytes(), 1, False)
 
 # The GPU objects, then a new target and depth texture at each resize.
 scene! : Io(Model) => Try({}, GpuDevice.Error)
 scene! = |io| {
-	device = GpuDevice.open!(io)?
-	render = Render.on(device)
-	var $surface = device.target!("board")?
-	meshes = Solid.meshes({})
-	vertices = device.upload!({ usage: [Vertex], owner: App }, meshes.vertices)?
-	indices = device.upload!({ usage: [Index], owner: App }, meshes.indices)?
-	camera_buffer = device.buffer!({ size: Solid.camera_bytes, usage: [Uniform], owner: App })?
-	instances = device.buffer!({ size: Solid.instance_bytes(limits), usage: [Vertex], owner: App })?
-	pipeline = render.pipeline!(Solid.shape(Screen))?
-	group = render.bind_group!(pipeline, 0, [Buf(camera_buffer, 0, 0)])?
-	var $depth = device.texture!({ width: $surface.width, height: $surface.height, format: Depth32, usage: [Target], owner: App }, [])?
-	scene = { target: $surface.id, depth: $depth.id, pipeline: pipeline.id, group: group.id, camera: camera_buffer.id, instances: instances.id, vertices: vertices.id, indices: indices.id, clear: { r: 0.08, g: 0.1, b: 0.14, a: 1 } }
+	screen = RoccoGpu.open!(io, "board")?
+	{ device, render, surface: _, size } = screen
+	{ scene, camera: _ } = RoccoGpu.solid!(screen, { limits, clear: { r: 0.08, g: 0.1, b: 0.14, a: 1 } })?
 	sim = match Sph.new!(device, Gpu.on(device), config, |b| b.id) {
 		Ok(made) => made
 		Err(Failed(e)) => return Err(e)
@@ -199,33 +187,9 @@ scene! = |io| {
 		}
 	}
 	stream = render.pipeline!(Solid.stream_shape(Screen, { stride: 32, position: Xyz(0), rotation: NoRotation }))?
-	size = { width: $surface.width, height: $surface.height }
 	io.write!(|m| { ..m, play: { ..m.play, solid: m.play.solid.ready(scene), water: On({ fx: sim, pipeline: stream.id, poured: False }), size } })
-	var $old = 0.U64
-	while True {
-		$surface = device.resized!($surface)?
-		if $old != 0 {
-			device.free!($old)
-		}
-		$old = $depth.id
-		$depth = device.texture!({ width: $surface.width, height: $surface.height, format: Depth32, usage: [Target], owner: App }, [])?
-		target = $surface.id
-		depth_id = $depth.id
-		next = { width: $surface.width, height: $surface.height }
-		io.write!(|m| { ..m, play: { ..m.play, solid: m.play.solid.retarget(target, depth_id), size: next } })
-	}
+	RoccoGpu.follow_solid!(io, screen, scene, |m, t| { ..m, play: { ..m.play, solid: m.play.solid.retarget(t.target, t.depth), size: t.size } })
 }
-
-run! : Io(Model) => Try({}, [Canceled])
-run! = |io|
-	match scene!(io) {
-		Ok({}) => Ok({})
-		Err(Canceled) => Err(Canceled)
-		Err(e) => {
-			io.write!(|m| { ..m, note: GpuDevice.message(e) })
-			Ok({})
-		}
-	}
 
 view : View(Model)
 view =

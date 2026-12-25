@@ -14,6 +14,7 @@ app [Model, main] {
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
 	phys: "../../packages/phys/main.roc",
 	rb: "../../packages/core/main.roc",
+	rocco: "../../.tmp/rocco/main.roc",
 	worker: "../../packages/phys-worker/main.roc",
 }
 
@@ -28,9 +29,7 @@ import core.Gpu
 import core.GpuDevice
 import core.Io
 import core.Lens
-import core.Render
 import core.View
-import core.Worker
 import cpu.Inline
 import draw.Draw
 import draw.Solid
@@ -52,6 +51,10 @@ import rb.Game
 import rb.Store
 import worker.Port
 import worker.Service
+import rocco.RoccoFrame
+import rocco.RoccoGpu
+import rocco.RoccoInput
+import rocco.RoccoWorker
 
 # Prop hunt in 3D: a room of static boxes, props, a hunter with mouse look and a hider bot, drawn
 # by draw `Solid`, in three modes: local, lockstep and server. A GPU effects world (debris,
@@ -958,16 +961,13 @@ Play : { loop : Loop.State(W, Actions(Act)), mapper : Mapper(Act), contexts : Li
 Model : { play : Play, note : Str }
 
 frame_spec : Frame.Spec
-frame_spec = { surface: "board", at: "play", labels: Game.labels(spec).map(|l| "loop.game.${l}"), ui_every_ns: 250000000 }
+frame_spec = RoccoFrame.spec("board", "play", RoccoFrame.loop_labels(spec))
 
-phys_worker : Worker.Service
-phys_worker = Worker.service(Service.name, Service.start, Service.step)
-
-main = App.{ init!, view, game: Frame.loop(frame_spec, Lens.new(|m| m.play, |m, f| { ..m, play: f(m.play) }), frame_step, out), services: [phys_worker] }
+main = App.{ init!, view, game: Frame.loop(frame_spec, Lens.new(|m| m.play, |m, f| { ..m, play: f(m.play) }), frame_step, out), services: [RoccoWorker.phys] }
 
 init! : Str, Ctx(Model) => Model
 init! = |_flags, ctx| {
-	ctx.run!(|io| run!(io))
+	ctx.run!(|io| RoccoGpu.run!(io, scene!, |m, note| { ..m, note: "no GPU: ${note}" }))
 	ctx.run!(open!)
 	hunter = Hunt3.roles.hunter.slot().to_u64()
 	(ca, cb) = configs(Local)
@@ -1026,13 +1026,13 @@ init! = |_flags, ctx| {
 # The load task of the gameplay worlds: open two services, one for world a and one for world b.
 open! : Io(Model) => Try({}, [Canceled])
 open! = |io| {
-	match Worker.open!(io, phys_worker, Service.start_bytes([])) {
-		Ok(port) => io.write!(|m| with_user(m, |w| arm(set_port(w, A, Worker.port_id(port)))))
-		Err(e) => io.write!(|m| { ..m, note: Worker.message(e) })
+	match RoccoWorker.open!(io, RoccoWorker.phys, Service.start_bytes([])) {
+		Ok(port) => io.write!(|m| with_user(m, |w| arm(set_port(w, A, port))))
+		Err(message) => io.write!(|m| { ..m, note: message })
 	}
-	match Worker.open!(io, phys_worker, Service.start_bytes([])) {
-		Ok(port) => io.write!(|m| with_user(m, |w| arm(set_port(w, B, Worker.port_id(port)))))
-		Err(e) => io.write!(|m| { ..m, note: Worker.message(e) })
+	match RoccoWorker.open!(io, RoccoWorker.phys, Service.start_bytes([])) {
+		Ok(port) => io.write!(|m| with_user(m, |w| arm(set_port(w, B, port))))
+		Err(message) => io.write!(|m| { ..m, note: message })
 	}
 	Ok({})
 }
@@ -1071,7 +1071,7 @@ frame_step : Play, Frame.Input -> Play
 frame_step = |play, i| {
 	{ loop, mapper, contexts, solid, size } = play
 	contexts1 = lock_contexts(contexts, i.controls.pointer_locked())
-	input = Mapper.eval(mapper, contexts1, i.controls, i.now_ns)
+	input = RoccoInput.eval(mapper, contexts1, i)
 	s = Loop.advance(spec, physics, loop, { now_ns: i.now_ns, turn: i.turn, mail: { mail: i.mail, readbacks: i.readbacks }, first: input.first, later: input.later, size })
 	{ game, draw, contacts, effects, held } = s
 	alpha = Game.alpha(game)
@@ -1083,7 +1083,7 @@ frame_step = |play, i| {
 	all = if (third) drawn.batch(m, alpha, 1) else drawn
 	d = draw_curtains(all, drape).finish()
 	{ ports, armed, a, b, fx, mirror, filled, serving, debris, list } = phys
-	list1 = list.padded(d.commands().drop_first(4))
+	list1 = RoccoFrame.commands(list, d)
 	user1 = { phys: { ports, armed, a, b, fx, mirror, filled, serving, debris, list: list1 }, game: g, stats, things: t, me: m, marks: k, room, bits: bt, drape, near }
 	{ loop: { game: { user: user1, engine }, draw, contacts, effects, held }, mapper: input.mapper, contexts: contexts1, solid: d, size }
 }
@@ -1115,30 +1115,15 @@ draw_curtain = |solid, sheet, h|
 	}
 
 out : Play -> Frame.Out
-out = |play| {
-	commands: play.loop.game.user.phys.list.bytes(),
-	changed: Game.changed(play.loop.game),
-	run: Continue,
-	on_arrival: play.loop.held,
-}
+out = |play| RoccoFrame.out(play.loop.game.user.phys.list.bytes(), Game.changed(play.loop.game), play.loop.held)
 
 # The GPU objects, then a new target and depth texture at each resize. The depth texture of the
 # size before is freed at the next resize, so no list of a frame names a freed texture.
 scene! : Io(Model) => Try({}, GpuDevice.Error)
 scene! = |io| {
-	device = GpuDevice.open!(io)?
-	render = Render.on(device)
-	var $surface = device.target!("board")?
-	meshes = Solid.meshes({})
-	vertices = device.upload!({ usage: [Vertex], owner: App }, meshes.vertices)?
-	indices = device.upload!({ usage: [Index], owner: App }, meshes.indices)?
-	camera_buffer = device.buffer!({ size: Solid.camera_bytes, usage: [Uniform], owner: App })?
-	instances = device.buffer!({ size: Solid.instance_bytes(limits), usage: [Vertex], owner: App })?
-	pipeline = render.pipeline!(Solid.shape(Screen))?
-	group = render.bind_group!(pipeline, 0, [Buf(camera_buffer, 0, 0)])?
-	var $depth = device.texture!({ width: $surface.width, height: $surface.height, format: Depth32, usage: [Target], owner: App }, [])?
-	scene = { target: $surface.id, depth: $depth.id, pipeline: pipeline.id, group: group.id, camera: camera_buffer.id, instances: instances.id, vertices: vertices.id, indices: indices.id, clear: { r: 0.55, g: 0.7, b: 0.9, a: 1 } }
-	size = { width: $surface.width, height: $surface.height }
+	screen = RoccoGpu.open!(io, "board")?
+	{ device, render, surface: _, size } = screen
+	{ scene, camera: _ } = RoccoGpu.solid!(screen, { limits, clear: { r: 0.55, g: 0.7, b: 0.9, a: 1 } })?
 	io.write!(|m| with_solid(m, |sd| sd.ready(scene), size))
 	gpu = Gpu.on(device)
 	left = Cloth.new!(device, gpu, curtain(left_at.x, left_at.z), |buf| buf.id)
@@ -1164,31 +1149,8 @@ scene! = |io| {
 		Ok(chosen) => io.write!(|m| { ..with_user(m, |w| install_fx(w, chosen)), note })
 		Err(Refused(why)) => io.write!(|m| { ..m, note: Str.join_with(why, "; ") })
 	}
-	var $old = 0.U64
-	while True {
-		$surface = device.resized!($surface)?
-		if $old != 0 {
-			device.free!($old)
-		}
-		$old = $depth.id
-		$depth = device.texture!({ width: $surface.width, height: $surface.height, format: Depth32, usage: [Target], owner: App }, [])?
-		target = $surface.id
-		depth = $depth.id
-		next = { width: $surface.width, height: $surface.height }
-		io.write!(|m| with_solid(m, |sd| sd.retarget(target, depth), next))
-	}
+	RoccoGpu.follow_solid!(io, screen, scene, |m, t| with_solid(m, |sd| sd.retarget(t.target, t.depth), t.size))
 }
-
-run! : Io(Model) => Try({}, [Canceled])
-run! = |io|
-	match scene!(io) {
-		Ok({}) => Ok({})
-		Err(Canceled) => Err(Canceled)
-		Err(e) => {
-			io.write!(|m| { ..m, note: "no GPU: ${GpuDevice.message(e)}" })
-			Ok({})
-		}
-	}
 
 number : Str, (Model -> Str) -> View(Model)
 number = |label, f| Html.scope("play.loop.game.user.${label}", text_of(f))

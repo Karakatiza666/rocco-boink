@@ -5,6 +5,7 @@ app [Model, main] {
 	math: "../../packages/math/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
 	rb: "../../packages/core/main.roc",
+	rocco: "../../.tmp/rocco/main.roc",
 }
 
 import core.App
@@ -13,7 +14,6 @@ import core.Frame
 import core.GpuDevice
 import core.Io
 import core.Lens
-import core.Render
 import core.View
 import html.Html exposing [attr, el, text_of]
 import rb.Game
@@ -25,6 +25,8 @@ import draw.Sprites
 import math.Camera
 import math.Math
 import math.Quat
+import rocco.RoccoFrame
+import rocco.RoccoGpu
 
 # Lit meshes in 3D with draw `Solid` (README.md of this folder): a floor, the five built-in
 # meshes that turn, a ring of 240 small cubes that goes round, and in the middle a green cube in
@@ -184,13 +186,13 @@ Play : { game : Game.State(W, {}), solid : Solid, hud : Draw, marks : Store(Mark
 Model : { play : Play, note : Str }
 
 frame_spec : Frame.Spec
-frame_spec = { surface: "board", at: "play", labels: Game.labels(spec).map(|l| "game.${l}"), ui_every_ns: 250000000 }
+frame_spec = RoccoFrame.spec("board", "play", RoccoFrame.game_labels(spec))
 
 main = App.{ init!, view, game: Frame.loop(frame_spec, Lens.new(|m| m.play, |m, f| { ..m, play: f(m.play) }), frame_step, out) }
 
 init! : Str, Ctx(Model) => Model
 init! = |_flags, ctx| {
-	ctx.run!(|io| run!(io))
+	ctx.run!(|io| RoccoGpu.run!(io, scene!, |m, note| { ..m, note }))
 	{
 		play: {
 			game: Game.start(spec, world({})),
@@ -237,30 +239,15 @@ draw_extra = |solid, extra|
 	}
 
 out : Play -> Frame.Out
-out = |play| {
-	commands: play.solid.commands(),
-	changed: Game.changed(play.game),
-	run: Continue,
-	on_arrival: False,
-}
+out = |play| RoccoFrame.out(play.solid.commands(), Game.changed(play.game), False)
 
 # The GPU objects, then a new target and depth texture at each resize. The depth texture of the
 # size before is freed at the next resize, so no list of a frame names a freed texture.
 scene! : Io(Model) => Try({}, GpuDevice.Error)
 scene! = |io| {
-	device = GpuDevice.open!(io)?
-	render = Render.on(device)
-	var $surface = device.target!("board")?
-	meshes = Solid.meshes({})
-	vertices = device.upload!({ usage: [Vertex], owner: App }, meshes.vertices)?
-	indices = device.upload!({ usage: [Index], owner: App }, meshes.indices)?
-	camera_buffer = device.buffer!({ size: Solid.camera_bytes, usage: [Uniform], owner: App })?
-	instances = device.buffer!({ size: Solid.instance_bytes(limits), usage: [Vertex], owner: App })?
-	pipeline = render.pipeline!(Solid.shape(Screen))?
-	group = render.bind_group!(pipeline, 0, [Buf(camera_buffer, 0, 0)])?
-	var $depth = device.texture!({ width: $surface.width, height: $surface.height, format: Depth32, usage: [Target], owner: App }, [])?
-	scene = { target: $surface.id, depth: $depth.id, pipeline: pipeline.id, group: group.id, camera: camera_buffer.id, instances: instances.id, vertices: vertices.id, indices: indices.id, clear: { r: 0.55, g: 0.7, b: 0.9, a: 1 } }
-	size = { width: $surface.width, height: $surface.height }
+	screen = RoccoGpu.open!(io, "board")?
+	{ device, render, surface: _, size } = screen
+	{ scene, camera: camera_buffer } = RoccoGpu.solid!(screen, { limits, clear: { r: 0.55, g: 0.7, b: 0.9, a: 1 } })?
 	stream = device.upload!({ usage: [Vertex], owner: App }, bytes_of(stream_records))?
 	positions = device.upload!({ usage: [Vertex], owner: App }, bytes_of(flag_positions))?
 	normals = device.upload!({ usage: [Vertex], owner: App }, bytes_of(flag_normals))?
@@ -273,14 +260,7 @@ scene! = |io| {
 	list = device.buffer!({ size: 512, usage: [Storage], owner: App })?
 	stored = device.buffer!({ size: 48, usage: [Storage], owner: App })?
 	_list_group = render.bind_group!(list_pipeline, 0, [Buf(camera_buffer, 0, 0), Buf(list, 256, 0), Buf(stored, 0, 0)])?
-	atlas = Sprites.atlas(1, 16, |_cell, u, v| Sprites.disc(0x0000_00FF, u, v))
-	texture = device.texture!({ width: atlas.width, height: atlas.height, format: Rgba8, usage: [Sampled], owner: App }, atlas.bytes)?
-	sampler = device.sampler!({ filter: Linear, wrap: Clamp })?
-	view_buffer = device.buffer!({ size: Sprites.view_bytes, usage: [Uniform], owner: App })?
-	marks = device.buffer!({ size: Draw.instance_bytes([1]), usage: [Storage], owner: App })?
-	sprite_pipeline = render.pipeline!(Sprites.shape(Screen))?
-	sprite_group = render.bind_group!(sprite_pipeline, 0, [Buf(view_buffer, 0, 0), Buf(marks, 0, 0), Tex(texture), Samp(sampler)])?
-	hud_scene = { target: $surface.id, pipeline: sprite_pipeline.id, group: sprite_group.id, view: view_buffer.id, instances: marks.id, cells: 1, clear: { r: 0, g: 0, b: 0, a: 1 } }
+	hud_scene = RoccoGpu.sprites!(screen, { limits: [1], cells: 1, atlas: Sprites.atlas(1, 16, |_cell, u, v| Sprites.disc(0x0000_00FF, u, v)), clear: { r: 0, g: 0, b: 0, a: 1 } })?
 	extra = On(
 		{
 			stream: stream.id,
@@ -293,31 +273,8 @@ scene! = |io| {
 		},
 	)
 	io.write!(|m| { ..m, play: { ..m.play, solid: m.play.solid.ready(scene), hud: m.play.hud.ready(hud_scene).keep(True), extra, size } })
-	var $old = 0.U64
-	while True {
-		$surface = device.resized!($surface)?
-		if $old != 0 {
-			device.free!($old)
-		}
-		$old = $depth.id
-		$depth = device.texture!({ width: $surface.width, height: $surface.height, format: Depth32, usage: [Target], owner: App }, [])?
-		target = $surface.id
-		depth = $depth.id
-		next = { width: $surface.width, height: $surface.height }
-		io.write!(|m| { ..m, play: { ..m.play, solid: m.play.solid.retarget(target, depth), hud: m.play.hud.retarget(target), size: next } })
-	}
+	RoccoGpu.follow_solid!(io, screen, scene, |m, t| { ..m, play: { ..m.play, solid: m.play.solid.retarget(t.target, t.depth), hud: m.play.hud.retarget(t.target), size: t.size } })
 }
-
-run! : Io(Model) => Try({}, [Canceled])
-run! = |io|
-	match scene!(io) {
-		Ok({}) => Ok({})
-		Err(Canceled) => Err(Canceled)
-		Err(e) => {
-			io.write!(|m| { ..m, note: GpuDevice.message(e) })
-			Ok({})
-		}
-	}
 
 view : View(Model)
 view =

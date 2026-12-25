@@ -6,6 +6,7 @@ app [Model, main] {
 	math: "../../packages/math/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
 	rbgpu: "../../packages/gpu/main.roc",
+	rocco: "../../.tmp/rocco/main.roc",
 }
 
 import core.App
@@ -16,13 +17,14 @@ import core.Gpu
 import core.GpuDevice
 import core.Io
 import core.Lens
-import core.Render
 import core.View
 import html.Html exposing [attr, el, text_of]
 import field.Field
 import rbgpu.Rg
 import draw.Solid
 import math.Camera
+import rocco.RoccoFrame
+import rocco.RoccoGpu
 
 # Ray casts on the GPU (README.md of this folder): 1,500 boxes move, a linear BVH over them is
 # built every 8th step and refit on the others, and 4,096 rays from a moving eye are cast through
@@ -63,13 +65,13 @@ Play : {
 Model : { play : Play, note : Str }
 
 frame_spec : Frame.Spec
-frame_spec = { surface: "board", at: "play", labels: ["step", "hits"], ui_every_ns: 250000000 }
+frame_spec = RoccoFrame.spec("board", "play", ["step", "hits"])
 
 main = App.{ init!, view, game: Frame.loop(frame_spec, Lens.new(|m| m.play, |m, f| { ..m, play: f(m.play) }), frame_step, out) }
 
 init! : Str, Ctx(Model) => Model
 init! = |_flags, ctx| {
-	ctx.run!(|io| run!(io))
+	ctx.run!(|io| RoccoGpu.run!(io, scene!, |m, note| { ..m, note }))
 	{
 		play: {
 			solid: Solid.new(65536 + Solid.instance_bytes([line_count])),
@@ -158,12 +160,7 @@ lines = |solid, store, at, step, pipeline| {
 }
 
 out : Play -> Frame.Out
-out = |play| {
-	commands: play.solid.commands(),
-	changed: 3,
-	run: Continue,
-	on_arrival: Bool.False,
-}
+out = |play| RoccoFrame.out(play.solid.commands(), 3, Bool.False)
 
 # The floor: a plane instance of 48 bytes.
 floor_bytes : List(U8)
@@ -175,21 +172,11 @@ floor_bytes = {
 # The GPU objects, then a new target and depth texture at each resize.
 scene! : Io(Model) => Try({}, GpuDevice.Error)
 scene! = |io| {
-	device = GpuDevice.open!(io)?
-	render = Render.on(device)
-	var $surface = device.target!("board")?
-	meshes = Solid.meshes({})
-	vertices = device.upload!({ usage: [Vertex], owner: App }, meshes.vertices)?
-	indices = device.upload!({ usage: [Index], owner: App }, meshes.indices)?
-	camera_buffer = device.buffer!({ size: Solid.camera_bytes, usage: [Uniform], owner: App })?
-	instances = device.buffer!({ size: Solid.instance_bytes([line_count]), usage: [Vertex], owner: App })?
+	screen = RoccoGpu.open!(io, "board")?
+	{ device, render, surface: _, size: extent } = screen
+	{ scene: solid_scene, camera: _ } = RoccoGpu.solid!(screen, { limits: [line_count], clear: { r: 0.03, g: 0.04, b: 0.09, a: 1 } })?
 	floor = device.upload!({ usage: [Vertex], owner: App }, floor_bytes)?
-	pipeline = render.pipeline!(Solid.shape(Screen))?
-	group = render.bind_group!(pipeline, 0, [Buf(camera_buffer, 0, 0)])?
 	line_pipeline = render.pipeline!(Solid.line_shape(Screen))?
-	var $depth = device.texture!({ width: $surface.width, height: $surface.height, format: Depth32, usage: [Target], owner: App }, [])?
-	solid_scene = { target: $surface.id, depth: $depth.id, pipeline: pipeline.id, group: group.id, camera: camera_buffer.id, instances: instances.id, vertices: vertices.id, indices: indices.id, clear: { r: 0.03, g: 0.04, b: 0.09, a: 1 } }
-	screen = { width: $surface.width, height: $surface.height }
 	compiler = Gpu.on(device)
 	store = match Rg.new!(device, Field.spec(size), |b| b.id) {
 		Ok(made) => made
@@ -221,32 +208,9 @@ scene! = |io| {
 			Err(_) => 0
 		}
 	on = On({ store, build, refit, boxes: id_of(Field.box_instances), markers: id_of(Field.marker_instances), floor: floor.id, line_pipeline: line_pipeline.id })
-	io.write!(|m| { ..m, play: { ..m.play, solid: m.play.solid.ready(solid_scene), rays: on, size: screen } })
-	var $old = 0.U64
-	while Bool.True {
-		$surface = device.resized!($surface)?
-		if $old != 0 {
-			device.free!($old)
-		}
-		$old = $depth.id
-		$depth = device.texture!({ width: $surface.width, height: $surface.height, format: Depth32, usage: [Target], owner: App }, [])?
-		target = $surface.id
-		depth = $depth.id
-		next = { width: $surface.width, height: $surface.height }
-		io.write!(|m| { ..m, play: { ..m.play, solid: m.play.solid.retarget(target, depth), size: next } })
-	}
+	io.write!(|m| { ..m, play: { ..m.play, solid: m.play.solid.ready(solid_scene), rays: on, size: extent } })
+	RoccoGpu.follow_solid!(io, screen, solid_scene, |m, t| { ..m, play: { ..m.play, solid: m.play.solid.retarget(t.target, t.depth), size: t.size } })
 }
-
-run! : Io(Model) => Try({}, [Canceled])
-run! = |io|
-	match scene!(io) {
-		Ok({}) => Ok({})
-		Err(Canceled) => Err(Canceled)
-		Err(e) => {
-			io.write!(|m| { ..m, note: GpuDevice.message(e) })
-			Ok({})
-		}
-	}
 
 view : View(Model)
 view =

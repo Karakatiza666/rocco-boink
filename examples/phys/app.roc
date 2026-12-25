@@ -3,6 +3,7 @@ app [Model, main] {
 	cpu: "../../packages/phys-cpu/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
 	phys: "../../packages/phys/main.roc",
+	rocco: "../../.tmp/rocco/main.roc",
 	worker: "../../packages/phys-worker/main.roc",
 }
 
@@ -18,7 +19,8 @@ import cpu.Inline
 import phys.Phys
 import phys.Sim
 import worker.Port
-import worker.Service
+import rocco.RoccoFrame
+import rocco.RoccoWorker
 
 # Balls that fall on a slab, in a physics world in a Worker (`Port`). The same script also runs
 # in a world on the main thread (`Inline`), and each step compares what the two read: the hash
@@ -45,10 +47,7 @@ last_step = 240
 config : Phys.Config
 config = { ..Phys.config(32), hash_every: 1 }
 
-physics : Worker.Service
-physics = Worker.service(Service.name, Service.start, Service.step)
-
-main = App.{ init!, view, game: game_loop, services: [physics] }
+main = App.{ init!, view, game: game_loop, services: [RoccoWorker.phys] }
 
 init! : Str, Ctx(Model) => Model
 init! = |_args, ctx| {
@@ -72,13 +71,13 @@ init! = |_args, ctx| {
 # The load task: open the service, then start the world on its port.
 open! : Io(Model) => Try({}, [Canceled])
 open! = |io| {
-	match Worker.open!(io, physics, Service.start_bytes([])) {
+	match RoccoWorker.open_phys!(io) {
 		Ok(port) =>
-			match Sim.start(config, Port.new(Worker.port_id(port))) {
+			match Sim.start(config, port) {
 				Ok(sim) => io.write!(|m| { game: { ..m.game, sim, ready: Bool.True } })
 				Err(_) => io.write!(|m| { game: { ..m.game, line: "refused" } })
 			}
-		Err(e) => io.write!(|m| { game: { ..m.game, line: Worker.message(e) } })
+		Err(message) => io.write!(|m| { game: { ..m.game, line: message } })
 	}
 	Ok({})
 }
@@ -153,12 +152,12 @@ turn = |g, input| {
 
 # The post of a step goes out with its frame. A turn with no new step sends nothing.
 out : Game -> Frame.Out
-out = |g| {
-	commands: if (g.send) g.pen.bytes() else [],
-	changed: g.changed,
-	run: Continue,
-	on_arrival: g.held,
-}
+out = |g|
+	if (g.send) {
+		RoccoFrame.out(g.pen.bytes(), g.changed, g.held)
+	} else {
+		RoccoFrame.out([], g.changed, g.held)
+	}
 
 game_loop : Frame.Loop(Model)
 game_loop = Frame.loop(

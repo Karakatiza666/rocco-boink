@@ -6,6 +6,7 @@ app [Model, main] {
 	math: "../../packages/math/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
 	rb: "../../packages/core/main.roc",
+	rocco: "../../.tmp/rocco/main.roc",
 }
 
 import core.App
@@ -14,7 +15,6 @@ import core.Frame
 import core.GpuDevice
 import core.Io
 import core.Lens
-import core.Render
 import core.View
 import html.Html exposing [attr, el, on_click_with, text, text_of]
 import rb.Game
@@ -26,6 +26,9 @@ import draw.Draw
 import draw.Pen
 import draw.Sprites
 import math.Math
+import rocco.RoccoFrame
+import rocco.RoccoGpu
+import rocco.RoccoInput
 
 # The B0 game of rocconstein (README.md of this folder): a field of 10,000 rocks that drift and
 # spin, and a turret at the center that fires a shot each fixed step (about 1,000 shots in the
@@ -223,13 +226,13 @@ Play : { game : Game.State(W, Actions(Act)), draw : Draw, mapper : Mapper(Act), 
 Model : { play : Play, note : Str }
 
 frame_spec : Frame.Spec
-frame_spec = { surface: "board", at: "play", labels: Game.labels(spec).map(|l| "game.${l}"), ui_every_ns: 250000000 }
+frame_spec = RoccoFrame.spec("board", "play", RoccoFrame.game_labels(spec))
 
 main = App.{ init!, view, game: Frame.loop(frame_spec, Lens.new(|m| m.play, |m, f| { ..m, play: f(m.play) }), frame_step, out) }
 
 init! : Str, Ctx(Model) => Model
 init! = |_flags, ctx| {
-	ctx.run!(|io| run!(io))
+	ctx.run!(|io| RoccoGpu.run!(io, scene!, |m, note| { ..m, note }))
 	{
 		play: {
 			game: Game.start(spec, { rocks: Store.with_capacity(wave_size), shots: Store.with_capacity(2048), wave: 0, turret: 0, broken: False, old: Store.with_capacity(0) }),
@@ -245,7 +248,7 @@ init! = |_flags, ctx| {
 frame_step : Play, Frame.Input -> Play
 frame_step = |play, i| {
 	{ game, draw, mapper, contexts } = play
-	input = Mapper.eval(mapper, contexts, i.controls, i.now_ns)
+	input = RoccoInput.eval(mapper, contexts, i)
 	g = Game.step(spec, game, { now_ns: i.now_ns, first: input.first, later: input.later })
 	alpha = Game.alpha(g)
 	d = draw.begin({ width: 800, height: 600 }).batch(g.user.rocks, alpha, rock_limit).batch(g.user.shots, alpha, shot_limit).finish()
@@ -253,12 +256,7 @@ frame_step = |play, i| {
 }
 
 out : Play -> Frame.Out
-out = |play| {
-	commands: play.draw.commands(),
-	changed: Game.changed(play.game),
-	run: Continue,
-	on_arrival: False,
-}
+out = |play| RoccoFrame.out(play.draw.commands(), Game.changed(play.game), False)
 
 # A gray rock and a yellow shot.
 atlas_color : U32, F32, F32 -> U32
@@ -267,35 +265,11 @@ atlas_color = |cell, u, v| if (cell == 0) Sprites.disc(0x00A0A0A0, u, v) else Sp
 # The GPU objects, then a new target at each resize.
 scene! : Io(Model) => Try({}, GpuDevice.Error)
 scene! = |io| {
-	device = GpuDevice.open!(io)?
-	render = Render.on(device)
-	var $surface = device.target!("board")?
-	atlas = Sprites.atlas(2, 16, atlas_color)
-	texture = device.texture!({ width: atlas.width, height: atlas.height, format: Rgba8, usage: [Sampled], owner: App }, atlas.bytes)?
-	sampler = device.sampler!({ filter: Linear, wrap: Clamp })?
-	view_buffer = device.buffer!({ size: Sprites.view_bytes, usage: [Uniform], owner: App })?
-	instances = device.buffer!({ size: instance_bytes, usage: [Storage], owner: App })?
-	pipeline = render.pipeline!(Sprites.shape(Screen))?
-	group = render.bind_group!(pipeline, 0, [Buf(view_buffer, 0, 0), Buf(instances, 0, 0), Tex(texture), Samp(sampler)])?
-	scene = { target: $surface.id, pipeline: pipeline.id, group: group.id, view: view_buffer.id, instances: instances.id, cells: 2, clear: { r: 0.02, g: 0.02, b: 0.08, a: 1 } }
+	screen = RoccoGpu.open!(io, "board")?
+	scene = RoccoGpu.sprites!(screen, { limits: [rock_limit, shot_limit], cells: 2, atlas: Sprites.atlas(2, 16, atlas_color), clear: { r: 0.02, g: 0.02, b: 0.08, a: 1 } })?
 	io.write!(|m| { ..m, play: { ..m.play, draw: m.play.draw.ready(scene) } })
-	while True {
-		$surface = device.resized!($surface)?
-		target = $surface.id
-		io.write!(|m| { ..m, play: { ..m.play, draw: m.play.draw.retarget(target) } })
-	}
+	RoccoGpu.follow!(io, screen, |m, t| { ..m, play: { ..m.play, draw: m.play.draw.retarget(t.target) } })
 }
-
-run! : Io(Model) => Try({}, [Canceled])
-run! = |io|
-	match scene!(io) {
-		Ok({}) => Ok({})
-		Err(Canceled) => Err(Canceled)
-		Err(e) => {
-			io.write!(|m| { ..m, note: GpuDevice.message(e) })
-			Ok({})
-		}
-	}
 
 # A number of the HUD: a hole that reads the field at `label` alone.
 number : Str, (Model -> Str) -> View(Model)

@@ -8,6 +8,7 @@ app [Model, main] {
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
 	phys: "../../packages/phys/main.roc",
 	rb: "../../packages/core/main.roc",
+	rocco: "../../.tmp/rocco/main.roc",
 }
 
 import cloth.Cloth
@@ -19,7 +20,6 @@ import core.Gpu
 import core.GpuDevice
 import core.Io
 import core.Lens
-import core.Render
 import core.View
 import cpu.Inline
 import html.Html exposing [attr, el, text_of]
@@ -29,6 +29,8 @@ import math.Math
 import phys.Phys
 import phys.Sim
 import rb.Store
+import rocco.RoccoFrame
+import rocco.RoccoGpu
 
 # A curtain of `cloth` in a 3D scene (README.md of this folder): pinned at the top, moved
 # by a gusty wind, and pushed by a ball. The ball is a kinematic body of an `phys` world;
@@ -124,7 +126,7 @@ Play : {
 Model : { play : Play, note : Str }
 
 frame_spec : Frame.Spec
-frame_spec = { surface: "board", at: "play", labels: ["tick"], ui_every_ns: 250000000 }
+frame_spec = RoccoFrame.spec("board", "play", ["tick"])
 
 main = App.{ init!, view, game: Frame.loop(frame_spec, Lens.new(|m| m.play, |m, f| { ..m, play: f(m.play) }), frame_step, out) }
 
@@ -138,7 +140,7 @@ start_world = |{}| {
 
 init! : Str, Ctx(Model) => Model
 init! = |_flags, ctx| {
-	ctx.run!(|io| run!(io))
+	ctx.run!(|io| RoccoGpu.run!(io, scene!, |m, note| { ..m, note }))
 	(world, body) = start_world({})
 	start = ball_at(0)
 	{
@@ -186,7 +188,7 @@ frame_step = |play, _input| {
 	match drape {
 		Loading => {
 			done = scene.finish()
-			{ solid: done, list: empty.padded(done.commands().drop_first(4)), drape: Loading, world: next, bodies, floor, ball: moved, size, tick: tick + 1 }
+			{ solid: done, list: RoccoFrame.commands(empty, done), drape: Loading, world: next, bodies, floor, ball: moved, size, tick: tick + 1 }
 		}
 		On({ fx, pipeline, indices, count, placed }) => {
 			# The first positions, once. `init` writes into the pen and keeps the cloth.
@@ -194,7 +196,7 @@ frame_step = |play, _input| {
 			(stepped, computed) = fx.mirror_all(next, bodies).set_wind(wind_at(tick)).step(first, step_dt)
 			done = draw_curtain(scene, stepped, pipeline, indices, count).finish()
 			drape2 = On({ fx: stepped, pipeline, indices, count, placed: True })
-			{ solid: done, list: computed.padded(done.commands().drop_first(4)), drape: drape2, world: next, bodies, floor, ball: moved, size, tick: tick + 1 }
+			{ solid: done, list: RoccoFrame.commands(computed, done), drape: drape2, world: next, bodies, floor, ball: moved, size, tick: tick + 1 }
 		}
 	}
 }
@@ -218,30 +220,15 @@ draw_curtain = |solid, fx, pipeline, indices, count|
 	}
 
 out : Play -> Frame.Out
-out = |play| {
-	commands: play.list.bytes(),
-	changed: 1,
-	run: Continue,
-	on_arrival: False,
-}
+out = |play| RoccoFrame.out(play.list.bytes(), 1, False)
 
 # The GPU objects, then a new target and depth texture at each resize. The depth texture of the
 # size before is freed at the next resize, so no list of a frame names a freed texture.
 scene! : Io(Model) => Try({}, GpuDevice.Error)
 scene! = |io| {
-	device = GpuDevice.open!(io)?
-	render = Render.on(device)
-	var $surface = device.target!("board")?
-	meshes = Solid.meshes({})
-	vertices = device.upload!({ usage: [Vertex], owner: App }, meshes.vertices)?
-	indices = device.upload!({ usage: [Index], owner: App }, meshes.indices)?
-	camera_buffer = device.buffer!({ size: Solid.camera_bytes, usage: [Uniform], owner: App })?
-	instances = device.buffer!({ size: Solid.instance_bytes(limits), usage: [Vertex], owner: App })?
-	pipeline = render.pipeline!(Solid.shape(Screen))?
-	group = render.bind_group!(pipeline, 0, [Buf(camera_buffer, 0, 0)])?
-	var $depth = device.texture!({ width: $surface.width, height: $surface.height, format: Depth32, usage: [Target], owner: App }, [])?
-	solid_scene = { target: $surface.id, depth: $depth.id, pipeline: pipeline.id, group: group.id, camera: camera_buffer.id, instances: instances.id, vertices: vertices.id, indices: indices.id, clear: { r: 0.55, g: 0.7, b: 0.9, a: 1 } }
-	size = { width: $surface.width, height: $surface.height }
+	screen = RoccoGpu.open!(io, "board")?
+	{ device, render, surface: _, size } = screen
+	{ scene: solid_scene, camera: _ } = RoccoGpu.solid!(screen, { limits, clear: { r: 0.55, g: 0.7, b: 0.9, a: 1 } })?
 	fx = match Cloth.new!(device, Gpu.on(device), config, |b| b.id) {
 		Ok(made) => made
 		Err(Failed(e)) => return Err(e)
@@ -254,31 +241,8 @@ scene! = |io| {
 	mesh_pipeline = render.pipeline!(Solid.mesh_shape(Screen, Cloth.mesh_layout))?
 	drape = On({ fx, pipeline: mesh_pipeline.id, indices: cloth_indices.id, count: Cloth.index_count(config), placed: False })
 	io.write!(|m| { ..m, play: { ..m.play, solid: m.play.solid.ready(solid_scene), drape, size } })
-	var $old = 0.U64
-	while True {
-		$surface = device.resized!($surface)?
-		if $old != 0 {
-			device.free!($old)
-		}
-		$old = $depth.id
-		$depth = device.texture!({ width: $surface.width, height: $surface.height, format: Depth32, usage: [Target], owner: App }, [])?
-		target = $surface.id
-		depth = $depth.id
-		next = { width: $surface.width, height: $surface.height }
-		io.write!(|m| { ..m, play: { ..m.play, solid: m.play.solid.retarget(target, depth), size: next } })
-	}
+	RoccoGpu.follow_solid!(io, screen, solid_scene, |m, t| { ..m, play: { ..m.play, solid: m.play.solid.retarget(t.target, t.depth), size: t.size } })
 }
-
-run! : Io(Model) => Try({}, [Canceled])
-run! = |io|
-	match scene!(io) {
-		Ok({}) => Ok({})
-		Err(Canceled) => Err(Canceled)
-		Err(e) => {
-			io.write!(|m| { ..m, note: GpuDevice.message(e) })
-			Ok({})
-		}
-	}
 
 view : View(Model)
 view =

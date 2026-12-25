@@ -5,6 +5,7 @@ app [Model, main] {
 	html: "../../.tmp/roc-boink/packages/html/main.roc",
 	math: "../../packages/math/main.roc",
 	pf: platform "../../.tmp/roc-boink/platforms/web/main.roc",
+	rocco: "../../.tmp/rocco/main.roc",
 }
 
 import core.App
@@ -15,12 +16,13 @@ import core.Gpu
 import core.GpuDevice
 import core.Io
 import core.Lens
-import core.Render
 import core.View
 import html.Html exposing [attr, el, text_of]
 import draw.Field
 import fluid.Smoke
 import math.Math
+import rocco.RoccoFrame
+import rocco.RoccoGpu
 
 # Smoke in a box, on a grid of 320 by 240 cells that lives on the GPU: two jets rise from the
 # floor, and a drag of the pointer pushes the smoke and paints it (fluid `Smoke`, drawn by
@@ -48,13 +50,13 @@ Play : { list : Encoder, sim : [Loading, On({ fx : Fx, scene : Scene })], held :
 Model : { play : Play, note : Str }
 
 frame_spec : Frame.Spec
-frame_spec = { surface: "board", at: "play", labels: ["tick"], ui_every_ns: 250000000 }
+frame_spec = RoccoFrame.spec("board", "play", ["tick"])
 
 main = App.{ init!, view, game: Frame.loop(frame_spec, Lens.new(|m| m.play, |m, f| { ..m, play: f(m.play) }), frame_step, out) }
 
 init! : Str, Ctx(Model) => Model
 init! = |_flags, ctx| {
-	ctx.run!(|io| run!(io))
+	ctx.run!(|io| RoccoGpu.run!(io, scene!, |m, note| { ..m, note }))
 	{
 		play: { list: Encoder.new({}), sim: Loading, held: Bool.False, x: 0, y: 0, tick: 0 },
 		note: "",
@@ -102,19 +104,13 @@ frame_step = |play, input| {
 }
 
 out : Play -> Frame.Out
-out = |play| {
-	commands: play.list.bytes(),
-	changed: 1,
-	run: Continue,
-	on_arrival: Bool.False,
-}
+out = |play| RoccoFrame.out(play.list.bytes(), 1, Bool.False)
 
 # The GPU objects, then a new target at each resize.
 scene! : Io(Model) => Try({}, GpuDevice.Error)
 scene! = |io| {
-	device = GpuDevice.open!(io)?
-	render = Render.on(device)
-	var $surface = device.target!("board")?
+	screen = RoccoGpu.open!(io, "board")?
+	{ device, render, surface, size: _ } = screen
 	sim = match Smoke.new!(device, Gpu.on(device), config, |b| b.id) {
 		Ok(made) => made
 		Err(Failed(e)) => return Err(e)
@@ -128,13 +124,9 @@ scene! = |io| {
 	buffers = sim.buffers()
 	group_a = render.bind_group!(pipeline, 0, [Buf(view_buffer, 0, 0), Buf(buffers.a.buf, 0, 0)])?
 	group_b = render.bind_group!(pipeline, 0, [Buf(view_buffer, 0, 0), Buf(buffers.b.buf, 0, 0)])?
-	scene = { target: $surface.id, pipeline: pipeline.id, a: group_a.id, b: group_b.id, view: view_buffer }
+	scene = { target: surface.id, pipeline: pipeline.id, a: group_a.id, b: group_b.id, view: view_buffer }
 	io.write!(|m| { ..m, play: { ..m.play, sim: On({ fx: sim, scene }) } })
-	while Bool.True {
-		$surface = device.resized!($surface)?
-		target = $surface.id
-		io.write!(|m| { ..m, play: retarget(m.play, target) })
-	}
+	RoccoGpu.follow!(io, screen, |m, t| { ..m, play: retarget(m.play, t.target) })
 }
 
 retarget : Play, U64 -> Play
@@ -146,17 +138,6 @@ retarget = |play, target| {
 	}
 	{ list, sim: next, held, x, y, tick }
 }
-
-run! : Io(Model) => Try({}, [Canceled])
-run! = |io|
-	match scene!(io) {
-		Ok({}) => Ok({})
-		Err(Canceled) => Err(Canceled)
-		Err(e) => {
-			io.write!(|m| { ..m, note: GpuDevice.message(e) })
-			Ok({})
-		}
-	}
 
 view : View(Model)
 view =
