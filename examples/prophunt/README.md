@@ -54,5 +54,6 @@ script. The runs are `local`, `lockstep`, `server` and `nogpu` (local play with 
 | Server | snapshots come and the client corrects |
 | Effects world | it steps with mirrors, on the GPU (or on the CPU in `nogpu`) |
 | Allocations | every turn allocates at most 2 times, also a turn of more steps and in `nogpu`; in `server`, a snapshot turn once more |
-| Command list | it stays in its place |
+| Warm-up | 240 steps, and with WebGPU until the effects world runs on the GPU (its load task can end later; its first turn fills it, about 75 allocations once) |
+| Command list | it stays in its place (the example gives it 64 KB at the start of the worlds) |
 | Page errors | none |

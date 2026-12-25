@@ -123,6 +123,10 @@ await page.click(`#${MODE}`);
 await page.focus('canvas');
 // Warm-up: the worlds start, the props settle, the effects world loads.
 check(await until(async () => (await hud()).steps > 240, 120000), `240 steps of warm-up (${await text('hud')}, note "${await text('note')}")`);
+// The GPU effects world comes from a load task, after its pipelines compile: on a slow machine
+// later than 240 steps. Its first turn fills it (about 75 allocations, once), so the turns are
+// counted only after it ran.
+if (RUN !== 'nogpu') check(await until(async () => (await hud()).fxgpu === 1 && (await hud()).fxsteps > 30, 120000), `the effects world is on the GPU (${await text('hud')})`);
 await page.evaluate(() => window.probeStats(100));
 const before = await hud();
 const t0 = Date.now();
