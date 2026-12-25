@@ -52,4 +52,11 @@ MUTANTS = [
     ("the colliders are not written", "Cloth.roc", "p1 = if (count == 0) p0 else write_words(store.put_range(p0, 4, 0, count), colliders, 0)", "p1 = p0"),
     ("a diagonal rest is the sum of the sides", "Cloth.roc", "d1: Vec3.length(Vec3.add(c.right, c.down))", "d1: u + v"),
     ("the limit of the grid is 129", "Cloth.roc", "c.cols <= 128", "c.cols <= 129"),
+    ("a cell has one index too few in its count", "Cloth.roc", "6 * (c.cols - 1) * (c.rows - 1)", "3 * (c.cols - 1) * (c.rows - 1)"),
+    ("a triangle turns the wrong way", "Cloth.roc", "|> index(a) |> index(d) |> index(a + 1)", "|> index(a) |> index(a + 1) |> index(d)"),
+    ("the second triangle repeats the first", "Cloth.roc", "|> index(a + 1) |> index(d) |> index(d + 1)", "|> index(a) |> index(d) |> index(a + 1)"),
+    ("the indices lose the high byte", "Cloth.roc", "v.shr_zf_wrap(8).to_u8_wrap()", "0"),
+    ("mirror_all keeps the old colliders", "Cloth.roc", "bodies.fold(c.clear_colliders(),", "bodies.fold(c,"),
+    ("mirror_all mirrors nothing", "Cloth.roc", "|acc, (body, shape)| acc.mirror(world, body, shape)", "|acc, (_, _)| acc"),
+    ("the mesh layout skips a word", "Cloth.roc", "normal: { stride: 16, offset: 0 } }\n\n", "normal: { stride: 16, offset: 4 } }\n\n"),
 ]

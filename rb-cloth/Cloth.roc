@@ -14,8 +14,13 @@ import Kernels
 ## row * down`, and that layout gives the rest lengths. Nothing is read back.
 ##
 ## The methods write GPU command words into any pen with the methods of `core.Encoder`. At the
-## start: `init`. In a fixed step: `clear_colliders`, `add_collider` or `mirror`, `set_wind`,
-## then `step`, before the first render pass.
+## start: `init`. In a fixed step: `clear_colliders`, `add_collider` or `mirror` (or `mirror_all`
+## for both), `set_wind`, then `step`, before the first render pass.
+##
+## To draw, make an index buffer of `indices` once, and pass `positions`, `normals`,
+## `index_count` and `mesh_layout` to `Solid.mesh_stream` of `rb-draw` after the step. The
+## buffer of `positions` changes with each step, so take it each frame. `examples/cloth` shows
+## this.
 ##
 ## Limits: at most 128 by 128 vertices; no self collision; no tearing; colliders do not give
 ## their speed or a friction to the cloth; a vertex is tested, not the triangles, so a small or
@@ -106,6 +111,34 @@ Cloth(b, p) :: {
 	## The number of vertices.
 	vertices : Cloth.Config -> U32
 	vertices = |c| c.cols * c.rows
+
+	## The number of indices of `indices`: two triangles for each cell of the grid.
+	index_count : Cloth.Config -> U32
+	index_count = |c| 6 * (c.cols - 1) * (c.rows - 1)
+
+	## The bytes of the index buffer of the mesh (`Index16`; a whole number of words). The
+	## triangles turn counterclockwise seen from the side that the normals point to.
+	indices : Cloth.Config -> List(U8)
+	indices = |c| {
+		var $out = List.with_capacity(2 * Cloth.index_count(c).to_u64())
+		var $row = 0.U32
+		while $row + 1 < c.rows {
+			var $col = 0.U32
+			while $col + 1 < c.cols {
+				a = $row * c.cols + $col
+				d = a + c.cols
+				$out = $out |> index(a) |> index(d) |> index(a + 1) |> index(a + 1) |> index(d) |> index(d + 1)
+				$col = $col + 1
+			}
+			$row = $row + 1
+		}
+		$out
+	}
+
+	## Where a draw reads the three floats of a vertex in the buffers of `positions` and
+	## `normals`: the layout of `Solid.mesh_shape`.
+	mesh_layout : { position : { stride : U32, offset : U32 }, normal : { stride : U32, offset : U32 } }
+	mesh_layout = { position: { stride: 16, offset: 0 }, normal: { stride: 16, offset: 0 } }
 
 	## The most colliders of a step.
 	collider_limit : Cloth.Config -> U32
@@ -319,6 +352,11 @@ Cloth(b, p) :: {
 		}
 	}
 
+	## Replace the colliders with the mirrors of `bodies` of a world, in order, as `mirror`.
+	## Pass only the bodies near the cloth: past `collider_limit` they are left out.
+	mirror_all : Cloth(b, p), Sim(s), List((Phys.Body, Phys.Shape)) -> Cloth(b, p)
+	mirror_all = |c, world, bodies| bodies.fold(c.clear_colliders(), |acc, (body, shape)| acc.mirror(world, body, shape))
+
 	## One step of `dt` seconds: the params and colliders, then the passes. A step of 0 or less
 	## does nothing.
 	step : Cloth(b, p), e, F32 -> (Cloth(b, p), e)
@@ -379,6 +417,9 @@ Cloth(b, p) :: {
 		({ store: stepped, compiled, cfg, buffers: bufs, wind, colliders }, p2)
 	}
 }
+
+index : List(U8), U32 -> List(U8)
+index = |out, v| out.append(v.to_u8_wrap()).append(v.shr_zf_wrap(8).to_u8_wrap())
 
 # The rest lengths, in the order of the params words: columns, rows, the two diagonals, then
 # the two bend lengths.
@@ -798,7 +839,8 @@ expect {
 	box = r.cloth.mirror(world2, body, Box({ hx: 1, hy: 2, hz: 3 })).colliders
 	gone = r.cloth.mirror(world2.remove(body), body, pill).colliders
 	f = |list, i| F32.from_bits(list.get(i) ?? 0)
-	words.len() == 12 and words.get(0) == Ok(1) and close(f(words, 1), 3) and close(f(words, 2), 3) and close(f(words, 4), 1) and close(f(words, 5), 3) and close(f(words, 3), 4) and close(f(words, 7), 0.5) and ball.get(0) == Ok(0) and f(ball, 1) == 2 and box.get(0) == Ok(2) and f(box, 4) == 1 and f(box, 6) == 3 and close(f(box, 10), h) and gone == [] and r.cloth.mirror(world2, body, Mesh(1)).colliders == []
+	all = r.cloth.add_collider(Sphere({ at: { x: 9, y: 9, z: 9 }, r: 1 })).mirror_all(world2, [(body, Sphere({ r: 0.5 })), (body, pill)]).colliders
+	all == ball.concat(words) and words.len() == 12 and words.get(0) == Ok(1) and close(f(words, 1), 3) and close(f(words, 2), 3) and close(f(words, 4), 1) and close(f(words, 5), 3) and close(f(words, 3), 4) and close(f(words, 7), 0.5) and ball.get(0) == Ok(0) and f(ball, 1) == 2 and box.get(0) == Ok(2) and f(box, 4) == 1 and f(box, 6) == 3 and close(f(box, 10), h) and gone == [] and r.cloth.mirror(world2, body, Mesh(1)).colliders == []
 }
 
 # Gravity acts on each axis.
@@ -849,3 +891,33 @@ expect {
 	r = start(cfg)
 	one(advance({ ..r, cloth: r.cloth.set_wind({ x: 0, y: 0, z: 2 }) }, 0.05, 4), 4).z > 0.05
 }
+
+# The index buffer of a 3 by 2 grid: two triangles a cell.
+expect {
+	cfg = Cloth.config(3, 2)
+	Cloth.index_count(cfg) == 12 and Cloth.indices(cfg) == [0, 0, 3, 0, 1, 0, 1, 0, 3, 0, 4, 0, 1, 0, 4, 0, 2, 0, 2, 0, 4, 0, 5, 0]
+}
+
+# Every triangle turns counterclockwise seen from the side of the normals (+z), each cell
+# once, also past 256 vertices.
+expect {
+	cfg = Cloth.config(20, 20)
+	bytes = Cloth.indices(cfg)
+	at = |k| (bytes.get(2 * k) ?? 0).to_u64() + 256 * (bytes.get(2 * k + 1) ?? 0).to_u64()
+	p = |v| { x: (v % 20).to_f32(), y: 0 - (v // 20).to_f32() }
+	var $ok = bytes.len() == 2 * Cloth.index_count(cfg).to_u64() and bytes.len() % 4 == 0
+	var $area = 0.F32
+	var $t = 0.U64
+	while $t < Cloth.index_count(cfg).to_u64() {
+		a = p(at($t))
+		b = p(at($t + 1))
+		c = p(at($t + 2))
+		z = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+		$ok = $ok and z == 1
+		$area = $area + z / 2
+		$t = $t + 3
+	}
+	$ok and $area == 361
+}
+
+expect Cloth.mesh_layout == { position: { stride: 16, offset: 0 }, normal: { stride: 16, offset: 0 } }
