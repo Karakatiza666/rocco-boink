@@ -11,14 +11,20 @@
 ##
 ## Steps count from 1. Step 0 is the state before the first answer.
 ##
+## A `Late` holds no list: what it knows of each asked step is one bit in each of three masks.
+## A list here was copied at each write when a caller's code still had a reference to the old
+## queue, which the compiler does in ordinary loops.
+##
 ## With several queues, call `can_run(m)` on each before the first `gate(m)`, so that no queue
 ## gives out events of a step that another queue holds.
 Late :: {
 	latency : Late.Latency,
 	stall_frames : U32,
 	cap : U64,
-	steps : List(U64),
-	states : List(U8),
+	top : U64,
+	known : U128,
+	here : U128,
+	lost : U128,
 	asked : U64,
 	done : U64,
 	view : U64,
@@ -52,19 +58,19 @@ Late :: {
 	default_stall_frames = 30
 
 	## One queue for one answer stream. `max_steps` is that of `Frame.Clock`. `k` and `max`
-	## must be 1 or more. A stall of more than `stall_frames` vsync turns gives `Lost`.
+	## must be 1 or more, and `k` (or `max`) + 2 + `max_steps` at most 127. A stall of more than `stall_frames` vsync turns gives `Lost`.
 	new : { latency : Late.Latency, max_steps : U32, stall_frames : U32 } -> Try(Late, [InvalidLatency])
 	new = |{ latency, max_steps, stall_frames }| {
 		lag = lag_of(latency)
-		if lag == 0 {
+		base = lag.to_u64() + 2 + max_steps.to_u64()
+		if lag == 0 or base > max_slots {
 			Err(InvalidLatency)
 		} else {
-			base = lag.to_u64() + 2 + max_steps.to_u64()
 			cap =
 				match latency {
 					Fixed(_) => base
 					WhenReady(_) => {
-						ring = 8 * max_steps.to_u64()
+						ring = (8 * max_steps.to_u64()).min(max_slots)
 						if (ring > base) ring else base
 					}
 				}
@@ -72,8 +78,10 @@ Late :: {
 				latency,
 				stall_frames,
 				cap,
-				steps: List.repeat(0, cap),
-				states: List.repeat(pending, cap),
+				top: 0,
+				known: 0,
+				here: 0,
+				lost: 0,
 				asked: 0,
 				done: 0,
 				view: 0,
@@ -94,48 +102,62 @@ Late :: {
 	## Start a turn. Only vsync turns count the frames of a stall.
 	turn : Late, [Vsync, Arrival] -> Late
 	turn = |late, kind| {
-		{ latency, stall_frames, cap, steps, states, asked, done, view, waiting, stalled, held_now: _, arrival_turn: _, holds, lates } = late
 		arrival_turn = kind == Arrival
-		stalled2 = if (!arrival_turn and waiting != 0) stalled + 1 else stalled
-		{ latency, stall_frames, cap, steps, states, asked, done, view, waiting, stalled: stalled2, held_now: False, arrival_turn, holds, lates }
+		stalled = if (!arrival_turn and late.waiting != 0) late.stalled + 1 else late.stalled
+		{ ..late, stalled, held_now: False, arrival_turn }
 	}
 
 	## The answer of `step` is asked (at its seal). Steps go up. `Full`: its area still holds an
 	## answer that no gate gave out.
 	ask : Late, U64 -> Try(Late, [Full, Stale])
-	ask = |late, step| {
-		{ latency, stall_frames, cap, steps, states, asked, done, view, waiting, stalled, held_now, arrival_turn, holds, lates } = late
-		slot = step % cap
-		if step <= asked {
+	ask = |late, step|
+		if step <= late.asked {
 			Err(Stale)
-		} else if (steps.get(slot) ?? 0) > done {
-			Err(Full)
 		} else {
-			steps2 = poke(steps, slot, step)
-			states2 = poke(states, slot, pending)
-			Ok({ latency, stall_frames, cap, steps: steps2, states: states2, asked: step, done, view, waiting, stalled, held_now, arrival_turn, holds, lates })
+			# Bit i of a mask is step `top - i`, so the masks move up to the new step.
+			shift = step - late.top
+			# The older steps of the same area: `cap`, 2 `cap`, ... steps before.
+			var $older = 0.U128
+			var $unread = False
+			var $i = late.cap
+			while $i < window {
+				bit = bit_at($i)
+				$older = $older.bitwise_or(bit)
+				if step > late.done + $i and any_of(shl(late.known, shift), bit) {
+					$unread = True
+				}
+				$i = $i + late.cap
+			}
+			if $unread {
+				Err(Full)
+			} else {
+				keep = $older.bitwise_xor(all_bits)
+				known = shl(late.known, shift).bitwise_and(keep).bitwise_or(1)
+				here = shl(late.here, shift).bitwise_and(keep)
+				lost = shl(late.lost, shift).bitwise_and(keep)
+				Ok({ ..late, top: step, known, here, lost, asked: step })
+			}
 		}
-	}
 
 	## A record for `step` came, with its status. `Keep(slot)`: copy the bytes to area `slot`.
 	## `Drop`: a loss, or a record that no gate waits for.
 	arrive : Late, U64, U32 -> (Late, [Keep(U64), Drop])
 	arrive = |late, step, status| {
-		{ latency, stall_frames, cap, steps, states, asked, done, view, waiting, stalled, held_now, arrival_turn, holds, lates } = late
-		slot = step % cap
-		wanted = step > done and (steps.get(slot) ?? 0) == step and (states.get(slot) ?? lost) == pending
-		ok = status == status_done
-		states2 = if (wanted) poke(states, slot, if (ok) here else lost) else states
-		out = if (wanted and ok) Keep(slot) else Drop
-		({ latency, stall_frames, cap, steps, states: states2, asked, done, view, waiting, stalled, held_now, arrival_turn, holds, lates }, out)
+		bit = late.bit_of(step)
+		if step > late.done and late.pending(bit) {
+			if status == status_done {
+				({ ..late, here: late.here.bitwise_or(bit) }, Keep(step % late.cap))
+			} else {
+				({ ..late, lost: late.lost.bitwise_or(bit) }, Drop)
+			}
+		} else {
+			(late, Drop)
+		}
 	}
 
 	## True when the bytes of `step` are in its area.
 	arrived : Late, U64 -> Bool
-	arrived = |late, step| {
-		slot = step % late.cap
-		(late.steps.get(slot) ?? 0) == step and (late.states.get(slot) ?? pending) == here
-	}
+	arrived = |late, step| any_of(late.here, late.bit_of(step))
 
 	## The area of `step`.
 	slot_of : Late, U64 -> U64
@@ -165,9 +187,8 @@ Late :: {
 		late = if (before.settled_upto() < need and before.stalled > before.stall_frames) before.give_up(need) else before
 		settled = late.settled_upto()
 		if settled < need {
-			{ latency, stall_frames, cap, steps, states, asked, done, view, waiting: _, stalled, held_now: _, arrival_turn, holds, lates } = late
-			holds2 = if (arrival_turn) holds else holds + 1
-			({ latency, stall_frames, cap, steps, states, asked, done, view, waiting: need, stalled, held_now: True, arrival_turn, holds: holds2, lates }, Hold)
+			holds = if (late.arrival_turn) late.holds else late.holds + 1
+			({ ..late, waiting: need, held_now: True, holds }, Hold)
 		} else {
 			to = if (!exact) settled else if (need > late.done) need else late.done
 			from = late.done + 1
@@ -181,9 +202,8 @@ Late :: {
 			}
 			missing = if (exact) need > 0 and !late.arrived(need) else need > $view
 			result = if (missing) Lost({ step: need, view: $view, from, to }) else Ready({ view: $view, from, to })
-			{ latency, stall_frames, cap, steps, states, asked, done: _, view: _, waiting: _, stalled: _, held_now, arrival_turn, holds, lates } = late
-			lates2 = if (arrival_turn) lates + 1 else lates
-			({ latency, stall_frames, cap, steps, states, asked, done: to, view: $view, waiting: 0, stalled: 0, held_now, arrival_turn, holds, lates: lates2 }, result)
+			lates = if (late.arrival_turn) late.lates + 1 else late.lates
+			({ ..late, done: to, view: $view, waiting: 0, stalled: 0, lates }, result)
 		}
 	}
 
@@ -211,19 +231,20 @@ Late :: {
 	# Every pending answer of a step at or below `need` is lost.
 	give_up : Late, U64 -> Late
 	give_up = |late, need| {
-		{ latency, stall_frames, cap, steps, states, asked, done, view, waiting, stalled, held_now, arrival_turn, holds, lates } = late
-		var $states = states
-		var $i = 0
-		while $i < cap {
-			if (steps.get($i) ?? 0) <= need and ($states.get($i) ?? pending) == pending {
-				$states = poke($states, $i, lost)
-			}
-			$i = $i + 1
-		}
-		# A step that was never asked has no entry: it is lost too.
-		asked2 = if (need > asked) need else asked
-		{ latency, stall_frames, cap, steps, states: $states, asked: asked2, done, view, waiting, stalled, held_now, arrival_turn, holds, lates }
+		# The bits of the steps up to `need`: from `top - need` up.
+		upto = if (need >= late.top) all_bits else shl(all_bits, late.top - need)
+		open = late.known.bitwise_and(late.here.bitwise_or(late.lost).bitwise_xor(all_bits))
+		# A step that was never asked has no bit: it is lost too.
+		{ ..late, lost: late.lost.bitwise_or(open.bitwise_and(upto)), asked: late.asked.max(need) }
 	}
+
+	# The bit of `step` in the masks, or 0 when they do not reach it.
+	bit_of : Late, U64 -> U128
+	bit_of = |late, step| if (step > late.top) 0 else bit_at(late.top - step)
+
+	# True when the step of `bit` was asked and has no answer and no loss.
+	pending : Late, U128 -> Bool
+	pending = |late, bit| any_of(late.known, bit) and !any_of(late.here.bitwise_or(late.lost), bit)
 
 	# The step whose answer step m cannot run without (0: none).
 	need_of : Late, U64 -> U64
@@ -240,8 +261,7 @@ Late :: {
 		var $open = True
 		while $open and $s < late.asked {
 			next = $s + 1
-			slot = next % late.cap
-			if (late.steps.get(slot) ?? 0) == next and (late.states.get(slot) ?? pending) == pending {
+			if late.pending(late.bit_of(next)) {
 				$open = False
 			} else {
 				$s = next
@@ -251,14 +271,27 @@ Late :: {
 	}
 }
 
-pending : U8
-pending = 0
+# The steps that the masks reach.
+window : U64
+window = 128
 
-here : U8
-here = 1
+# The most areas of a queue: one less than `window`, so that `ask` sees the step that used the
+# area before (`cap` steps before).
+max_slots : U64
+max_slots = 127
 
-lost : U8
-lost = 2
+all_bits : U128
+all_bits = U128.highest
+
+# `bits` moved up by `n`; past the masks nothing is left.
+shl : U128, U64 -> U128
+shl = |bits, n| if (n < window) bits.shl_wrap(n.to_u8_wrap()) else 0
+
+bit_at : U64 -> U128
+bit_at = |i| shl(1, i)
+
+any_of : U128, U128 -> Bool
+any_of = |mask, bit| mask.bitwise_and(bit) != 0
 
 lag_of : Late.Latency -> U32
 lag_of = |latency|
@@ -283,16 +316,6 @@ Run : { late : Late, next : U64, owed : U64, flight : List((U64, U64)), log : Li
 
 src : U64 -> Source
 src = |delay| { delay, never: [], refused: [] }
-
-# `list` with `v` at `i`; past the end it is left out. `list.set(i, v) ?? list` would keep a
-# second reference to the list, so that every write copied the whole list.
-poke : List(a), U64, a -> List(a)
-poke = |list, i, v|
-	if i < list.len() {
-		list.set(i, v) ?? []
-	} else {
-		list
-	}
 
 queue : Late.Latency, U32 -> Late
 queue = |latency, stall_frames| Late.new({ latency, max_steps: 4, stall_frames }) ?? crash "latency"
@@ -671,4 +694,36 @@ expect {
 	(_, next) = e.gate_view(2)
 	held == Hold and early.held() and !b.can_run_view(1) and d.can_run_view(2)
 		and got == Ready({ view: 1, from: 1, to: 1 }) and next == Ready({ view: 2, from: 2, to: 2 })
+}
+
+# Capacities up to 127 slots; a `WhenReady` ring is clamped to that.
+expect Late.new({ latency: Fixed(1), max_steps: 125, stall_frames: 30 }).is_err()
+expect {
+	a = Late.new({ latency: Fixed(1), max_steps: 124, stall_frames: 30 }) ?? crash "latency"
+	b = Late.new({ latency: WhenReady({ max: 1 }), max_steps: 20, stall_frames: 30 }) ?? crash "latency"
+	a.capacity() == 127 and b.capacity() == 127
+}
+
+# The masks reach the last of 127 areas: the area of step 1 is Full until a gate gave it out.
+expect {
+	var $l = Late.new({ latency: Fixed(1), max_steps: 124, stall_frames: 30 }) ?? crash "latency"
+	var $n = 1
+	while $n <= 127 {
+		$l = $l.ask($n) ?? crash "full"
+		$n = $n + 1
+	}
+	(a, k) = $l.arrive(1, 200)
+	(b, _) = a.gate(2)
+	c = b.ask(128) ?? crash "full"
+	k == Keep(1) and a.ask(128).is_err() and b.arrived(1) and !c.arrived(1)
+}
+
+# A step far above the last one: the older answers are out of reach and do not come.
+expect {
+	late = queue(Fixed(1), 30)
+	l1 = late.ask(1) ?? crash "ask"
+	l2 = l1.ask(1000) ?? crash "ask"
+	(_, k) = l2.arrive(1, 200)
+	(a, _) = l2.arrive(1000, 200)
+	k == Drop and a.arrived(1000) and !a.arrived(1) and !a.arrived(1001) and a.can_run(1001)
 }

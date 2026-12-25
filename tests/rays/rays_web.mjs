@@ -106,9 +106,7 @@ const lit = await page.evaluate(async () => {
 const counts = [...r.allocs.reduce((m, v) => m.set(v, (m.get(v) ?? 0) + 1), new Map())];
 console.log(`${r.allocs.length} frames in ${secs.toFixed(1)} s; allocations per frame ${JSON.stringify(counts)}; record ops ${r.ops.length}`);
 check(r.ops.length > 0 && r.ops.every((o) => o.split(' ').includes('108')) && r.ops.some((o) => o.split(' ').includes('205')), `each frame draws and the steps dispatch (${r.ops.length} shapes)`);
-// A frame whose step takes an answer makes 2 more: `Late.arrive` of rb-core writes a list that
-// is not unique on nightly-2026-12-16. A frame with no step makes the baseline.
-check(r.frames.every(([a, stepped]) => a >= 0 && a <= (stepped ? 4 : 2)), `at most 2 allocations a frame, 4 with a step (${JSON.stringify(counts)})`);
+check(r.frames.every(([a]) => a >= 0 && a <= 2), `at most 2 allocations a frame, also with a step that takes an answer (${JSON.stringify(counts)})`);
 check(r.moved === 0 && r.shared === 0 && r.places === 1, `the command list keeps its pointer and capacity (moved ${r.moved}, shared ${r.shared}, places ${r.places})`);
 check(first.hits > 10 && first.hits < 256 && second.hits > 10 && second.hits < 256, `hits come back from the GPU (${first.hits}, then ${second.hits})`);
 check(second.step > first.step && second.hits !== first.hits, `the scene moves (step ${first.step} to ${second.step})`);

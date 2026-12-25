@@ -17,8 +17,8 @@ The grid is in the `xy` plane and the camera looks down `z`: the stream layout `
 then needs no other mapping. A dead agent has a goal set at or above the sets of the field.
 `stream_below` draws nothing for it. The example keeps 8 such agents left of the grid.
 
-Each fixed step reads one count back (`Settle`), and a frame with a step makes 2 allocations
-more than a frame with none.
+Each fixed step reads one count back (`Settle`). The readbacks add no allocation: a frame makes
+2 (the baseline of the check host), with a step or with none.
 
 It needs a roc-boink checkout with its web host built at `.tmp/roc-boink` of this repository:
 

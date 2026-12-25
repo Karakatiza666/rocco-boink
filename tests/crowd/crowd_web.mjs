@@ -163,10 +163,9 @@ const counts = [...r.allocs.reduce((m, v) => m.set(v, (m.get(v) ?? 0) + 1), new 
 console.log(`${r.allocs.length} frames in ${secs.toFixed(1)} s; allocations per frame ${JSON.stringify(counts)}; record ops ${r.ops.length}`);
 check(r.ops.length > 0 && r.ops.every((o) => o.split(' ').includes('107') || o.split(' ').includes('108')), `each frame draws (${r.ops[0]})`);
 check(r.ops.some((o) => o.split(' ').includes('205')), 'frames dispatch compute');
-// A frame with no step makes the 2 allocations of the check host (the model box and the reports
-// list). A frame makes at most 2 more for each step: the step queue of the readbacks of `rb-gpu`
-// (rb-core `Late`) is copied there. Nothing else grows with the agents or the cells.
-check(r.allocs.length === r.steps.length && r.allocs.every((v, i) => v >= 0 && v <= 2 + 2 * r.steps[i]), `at most 2 allocations a frame, and 2 more a step (${JSON.stringify(counts)})`);
+// A frame makes the 2 allocations of the check host (the model box and the reports list), also
+// with fixed steps that read back: nothing grows with the steps, the agents or the cells.
+check(r.allocs.every((v) => v >= 0 && v <= 2) && r.steps.some((n) => n > 0), `at most 2 allocations a frame (${JSON.stringify(counts)})`);
 check(r.moved === 0 && r.shared === 0 && r.places === 1, `the command list keeps its pointer and capacity (moved ${r.moved}, shared ${r.shared}, places ${r.places})`);
 
 const later = await look(goals);
