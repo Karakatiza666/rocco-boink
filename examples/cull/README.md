@@ -1,11 +1,11 @@
 # cull
 
-GPU frustum culling with indirect draws: `rb-cull` culls 8,192 shapes and `Solid.indirect` of
+GPU frustum culling with indirect draws: `rb-cull` culls 262,144 shapes (the browser check uses 8,192) and `Solid.indirect` of
 `rb-draw` draws the result.
 
 | Item | Content |
 | --- | --- |
-| Scene | a field of 91 columns of shapes around the origin, with bounding spheres (stream 0 of `rb-cull`) and 48-byte instances in a storage buffer |
+| Scene | a field of 512 columns of shapes around the origin, with bounding spheres (stream 0 of `rb-cull`) and 48-byte instances in a storage buffer |
 | LOD | by the distance from the eye: spheres under 30, cylinders under 70, cubes farther |
 | Draw | one `Solid.indirect` for each LOD, with the list of the LOD and its five argument words at byte `20 k` |
 | Counts | the args are read back one step late (`Fixed(1)`); the page shows them |

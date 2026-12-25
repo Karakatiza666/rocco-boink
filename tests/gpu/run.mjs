@@ -2,6 +2,7 @@
 // headless Chromium) and compares every buffer of the case, after each frame, with the CPU
 // executor's. A word is equal, or both are normal F32 within 1e-4 * max(1, |cpu|). Run by
 // tests/gpu/run.sh: node run.mjs <roc-boink checkout> <dump of roc test>
+// GPU=hw runs on the Vulkan device of the machine instead of SwiftShader.
 // CONTROL='from=>to' changes that text in every kernel: the cases that use it must then fail.
 import http from 'node:http';
 import { createReadStream } from 'node:fs';
@@ -177,7 +178,8 @@ function compare(c, got) {
 
 const server = http.createServer((req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html>'));
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu'], env: browserEnv(), headless: true });
+const hardware = process.env.GPU === 'hw' ? ['--use-angle=vulkan', '--enable-features=Vulkan'] : [];
+const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', ...hardware], env: browserEnv(), headless: true });
 const page = await browser.newPage();
 await page.goto(`http://127.0.0.1:${server.address().port}/`);
 const [from, to] = (process.env.CONTROL ?? '').split('=>');

@@ -41,6 +41,29 @@ Limits today:
 - `rb-draw` and `rb-gpu` write GPU commands as words in the format of the Boink command list. The
   rocco-engine platform does not read these words.
 
+## Measured capacity
+
+The item counts that fit 2 ms of GPU compute time per step on one device: an AMD Radeon
+integrated GPU (RDNA3, GFX1150, Mesa RADV), Chromium with WebGPU on Vulkan, 60 steps each second.
+The time is the median of GPU timestamps around the compute pass. Drawing is not included. The
+scenes are those of the examples. A different GPU or driver gives different numbers.
+
+| Package | Items at 2 ms per step | Scene and settings |
+| --- | --- | --- |
+| `rb-cloth` | about 14,000 vertices | 8 substeps of 1 iteration |
+| `rb-fluid` `Sph` | about 1,100 particles | the dam break of `examples/fluid` |
+| `rb-fluid` `Smoke` | about 80,000 cells | 30 pressure iterations |
+| `rb-crowd` | about 2,500 agents with the field relaxed each step, about 3,000 with a settled field | grid of the same agent density as `examples/crowd`, 8 relax passes |
+| `rb-cull` | 262,144 instances (the limit) | 3 levels of detail |
+| `rb-particles` | about 600,000 particles, about 8,000 with contacts | radius 3, bounds that grow with the count |
+| `Lbvh` of `rb-gpu-prims`, refit and 4,096 rays | about 50,000 boxes | the moving boxes of `examples/rays` |
+| `Lbvh` of `rb-gpu-prims`, build and 4,096 rays | none: 5.6 ms at 1,500 boxes, 10 ms at 8,192, 49 ms at 32,768 | the same |
+| `rb-phys-gpu`, 3D | none: 6 to 7 ms from 64 to 1,000 bodies, 9 ms at 4,000, 16 ms at 10,000 | boxes and spheres that fall between walls, 8 substeps |
+
+Most of the time of the `Lbvh` build, and a large part of the time of `Sph` and `rb-crowd`, is the
+top level of `Scan`: one invocation reads the whole bound buffer. A change of that kernel will
+change these numbers.
+
 ## Hosts
 
 A host runs the app: the window or page, the frame loop, input, workers and the GPU. A host for
@@ -97,7 +120,7 @@ an effects world on the GPU. `examples/prophunt3d` is a prop hunt in 3D (the sam
 mouse look, drawn by `Solid`, a `D3` effects world on the GPU and cloth curtains). `examples/solid` shows the 3D meshes of `Solid`; `examples/cloth` shows a curtain of `rb-cloth`.
 `examples/crowd` shows `rb-crowd`: two crowds that cross a maze.
 `examples/rays` casts rays through a linear BVH (`Lbvh`) on the GPU.
-`examples/cull` culls 8,192 shapes on the GPU with `rb-cull` and draws them with indirect draws.
+`examples/cull` culls 262,144 shapes on the GPU with `rb-cull` and draws them with indirect draws.
 
 ## Use
 
@@ -138,6 +161,7 @@ The GPU twin check runs on WebGPU (SwiftShader, headless Chromium). A module
 `tests/gpu/<Name>Cases.roc` runs a graph on the CPU executor with the recording pen of
 `tests/gpu/Rec.roc` and prints one case per `dbg`. `tests/gpu/run.mjs` replays the commands on the
 GPU and compares each buffer after each step: a word is equal, or two F32 are within 1e-4.
+`GPU=hw tests/gpu/run.sh` runs the same cases on the Vulkan device of the machine.
 `CONTROL='from=>to' tests/gpu/run.sh` changes that text in each kernel, to see that the check fails.
 
 | To add | Change |

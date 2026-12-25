@@ -22,15 +22,15 @@ import draw.Field
 import fluid.Smoke
 import math.Math
 
-# Smoke in a box, on a grid of 128 by 96 cells that lives on the GPU: two jets rise from the
+# Smoke in a box, on a grid of 320 by 240 cells that lives on the GPU: two jets rise from the
 # floor, and a drag of the pointer pushes the smoke and paints it (rb-fluid `Smoke`, drawn by
 # rb-draw `Field`).
 
 cols : U32
-cols = 128
+cols = 320
 
 rows : U32
-rows = 96
+rows = 240
 
 config : Smoke.Config
 config = { ..Smoke.config(cols, rows), iterations: 30, drag: 0.4, fade: 0.5 }
@@ -61,13 +61,17 @@ init! = |_flags, ctx| {
 	}
 }
 
+# The size of a jet and of a drag, in cells, follows the grid.
+k : F32
+k = rows.to_f32() / 96
+
 # A jet at the floor that sways.
 jet : F32, F32, F32, F32, F32 -> Smoke.Splat
-jet = |x, sway, r, g, b| { x: x + 6 * sway, y: rows.to_f32() - 6, radius: 6, vx: 0.6 * sway, vy: -3, r, g, b }
+jet = |x, sway, r, g, b| { x: x + 6 * k * sway, y: rows.to_f32() - 6 * k, radius: 6 * k, vx: 0.6 * k * sway, vy: -3 * k, r, g, b }
 
 # A drag pushes by the move of the pointer (cells per second) and paints.
 drag : F32, F32, F32, F32 -> Smoke.Splat
-drag = |x, y, from_x, from_y| { x, y, radius: 7, vx: (x - from_x) / step_dt, vy: (y - from_y) / step_dt, r: 0.2, g: 0.25, b: 0.3 }
+drag = |x, y, from_x, from_y| { x, y, radius: 7 * k, vx: (x - from_x) / step_dt, vy: (y - from_y) / step_dt, r: 0.2, g: 0.25, b: 0.3 }
 
 frame_step : Play, Frame.Input -> Play
 frame_step = |play, input| {

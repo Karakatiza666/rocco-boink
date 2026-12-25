@@ -67,7 +67,7 @@ step_dt : F32
 step_dt = 0.016666668
 
 config : Particles.Config
-config = { ..Particles.config(2048), radius: 3, collide: Bool.True, bounce: 0.6, bounds: { width: field_w, height: field_h } }
+config = { ..Particles.config(8192), radius: 3, collide: Bool.True, bounce: 0.6, bounds: { width: field_w, height: field_h } }
 
 Fx : Particles(GpuDevice.Buffer, Encoder.Pipeline)
 
@@ -107,7 +107,7 @@ fountain = |tick| {
 	ttl_min: 2,
 	ttl_max: 3.5,
 	sprite: spark_sprite,
-	count: 8,
+	count: 48,
 	seed: tick,
 }
 

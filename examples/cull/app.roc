@@ -27,16 +27,16 @@ import math.Camera
 import math.Math
 import math.Vec3
 
-# GPU frustum culling with indirect draws (README.md of this folder): 8,192 shapes in a field,
+# GPU frustum culling with indirect draws (README.md of this folder): 262,144 shapes in a field,
 # culled by `rb-cull` against the camera frustum, with one LOD by distance (spheres near,
 # cylinders, then cubes). The culling writes the arguments of one indirect draw for each LOD;
 # the CPU never names the count in a draw. The counts are read back one step late for the page.
 
 count : U32
-count = 8192
+count = 262144
 
 columns : U32
-columns = 91
+columns = 512
 
 lod1 : F32
 lod1 = 30
