@@ -2,6 +2,7 @@ import math.Camera
 import math.Frustum
 import math.Std140
 import math.Vec3
+import math.Vec4
 import prims.Compact
 import prims.Scan
 import rbgpu.Cpu
@@ -130,10 +131,29 @@ Cull :: [].{
 		$out
 	}
 
-	## Write the view of the next step.
+	## Write the view of the next step: the words of `param_words`, straight into the pen. It
+	## makes no list, so a frame that calls it does not allocate.
 	params : Rg.Store(b), e, Cull.View -> e where [e.write_header : e, b, U64, U32 -> e, e.u32 : e, U32 -> e]
-	params = |store, pen, v|
-		Cull.param_words(v).fold(store.params(pen, 0, 176), |p, w| p.u32(w))
+	params = |store, pen, v| {
+		f = v.frustum
+		var $p = plane(plane(plane(plane(plane(plane(store.params(pen, 0, 176), f.left), f.right), f.bottom), f.top), f.near), f.far)
+		$p = $p
+			.u32(F32.to_bits(v.eye.x))
+			.u32(F32.to_bits(v.eye.y))
+			.u32(F32.to_bits(v.eye.z))
+			.u32(v.count)
+			.u32(F32.to_bits(squared(v.lod1)))
+			.u32(F32.to_bits(squared(v.lod2)))
+			.u32(0)
+			.u32(0)
+		var $k = 0.U64
+		while $k < 3 {
+			m = v.meshes.get($k) ?? { index_count: 0, first_index: 0, base_vertex: 0 }
+			$p = $p.u32(m.index_count).u32(m.first_index).u32(m.base_vertex.to_u32_wrap()).u32(0)
+			$k = $k + 1
+		}
+		$p
+	}
 
 	## Write the spheres of slots `first` onwards. Nothing is written when they do not fit.
 	put_bounds : Rg.Store(b), e, Cull.Config, U32, List(Cull.Bound) -> e where [e.write_header : e, b, U64, U32 -> e, e.u32 : e, U32 -> e]
@@ -227,6 +247,10 @@ Cull :: [].{
 		{ lists, args: $args }
 	}
 }
+
+# The 4 words of a plane.
+plane : e, Vec4.Vec4 -> e where [e.u32 : e, U32 -> e]
+plane = |pen, p| pen.u32(F32.to_bits(p.x)).u32(F32.to_bits(p.y)).u32(F32.to_bits(p.z)).u32(F32.to_bits(p.w))
 
 # A distance squared; below 0 counts as 0.
 squared : F32 -> F32

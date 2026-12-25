@@ -31,7 +31,8 @@ import math.Quat
 # front of a larger magenta cube (the depth probe of tests/solid). The camera stands still.
 # Also the other draws of `Solid`: a stream of yellow spheres from a GPU buffer, a cyan flag
 # from position and normal buffers (seen from its back), a red line, and a 2D sprite on top. The
-# pipeline of the indirect draw is made but not used (the pinned roc-boink has no op 0x010C).
+# pipeline of the indirect draw and a bind group of it are made, so the host checks them; the
+# draw itself runs in examples/cull.
 
 # An entity in 3D: its place, the axis and the angle of its turn, the turn a second, its look.
 Prop := { x : F32, y : F32, z : F32, axis : { x : F32, y : F32, z : F32 }, angle : F32, spin : F32, orbit : F32, look : Solid.Look }.{

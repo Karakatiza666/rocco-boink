@@ -18,7 +18,7 @@ Besides the stores, the frame draws the other kinds of `Solid`:
 | `mesh_stream` | a cyan flag from position and normal buffers, seen from its back |
 | `line` | a red line |
 | `overlay` | a red sprite of a 2D `Draw` with `keep`, over the 3D pass |
-| `indirect` | only the pipeline and a bind group (the pinned roc-boink has no op 0x010C) |
+| `indirect` | only the pipeline and a bind group; `examples/cull` makes the draw |
 
 The camera stands still at (0, 1, 10) and looks at (0, 1, 0). The light is `Solid.sun`.
 
