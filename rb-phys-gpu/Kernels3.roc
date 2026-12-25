@@ -26,6 +26,11 @@ import "phys3.wgsl" as source : Str
 ## `d / (na wa + nb wb)` (mass splitting: n is the number of contact points of a body), applied
 ## in full with `relax`. Friction is at position level and held to `friction` times the normal
 ## multiplier. Depth that a point had at the start of the substep goes out at most at `push`.
+## The friction against a kinematic body is against the move of that body in the substep.
+##
+## With `restitution` above 0, each substep is `predict`, `solve` and `bounce`: `bounce` gives
+## the velocities and does one Jacobi turn on them. `predict` multiplies the velocities of a
+## dynamic body by `lin_keep` and `ang_keep` (damping).
 Kernels3 :: [].{
 
 	body_words : U32
@@ -50,10 +55,10 @@ Kernels3 :: [].{
 
 	## The words of the params window of the step.
 	params_words : U32
-	params_words = 30
+	params_words = 33
 
 	## The kernels, in this order: drive, cell keys, manifold, predict, solve, advance, finish,
-	## contacts, pose flags, answer, result head.
+	## contacts, pose flags, answer, result head, bounce.
 	all : List(Rg.Kernel)
 	all = [
 		kernel("drive", [(0, Read), (1, Read), (2, ReadWrite), (3, Read), (5, ReadWrite)], drive_twin),
@@ -67,6 +72,7 @@ Kernels3 :: [].{
 		kernel("pose_flags", [(0, Read), (3, Read), (13, ReadWrite)], flags_twin),
 		kernel("answer", [(0, Read), (1, Read), (3, Read), (14, Read), (15, ReadWrite)], answer_twin),
 		kernel("result_head", [(0, Read), (16, Read), (17, Read), (18, ReadWrite)], head_twin),
+		kernel("bounce", [(0, Read), (1, Read), (2, ReadWrite), (3, Read), (4, Read)], bounce_twin),
 	]
 
 	## The cell of a position on one axis, as the kernels compute it.
@@ -164,6 +170,9 @@ Kernels3 :: [].{
 		event_at : U32,
 		answer_at : U32,
 		pose_words : U32,
+		restitution : F32,
+		lin_keep : F32,
+		ang_keep : F32,
 	}
 
 	params_of : List(U8) -> Kernels3.Params
@@ -201,6 +210,9 @@ Kernels3 :: [].{
 			event_at: u(27),
 			answer_at: u(28),
 			pose_words: u(29),
+			restitution: f(30),
+			lin_keep: f(31),
+			ang_keep: f(32),
 		}
 	}
 
@@ -237,6 +249,9 @@ Kernels3 :: [].{
 		p.event_at,
 		p.answer_at,
 		p.pose_words,
+		p.restitution.to_bits(),
+		p.lin_keep.to_bits(),
+		p.ang_keep.to_bits(),
 	]
 
 	body_at : List(U8), U64 -> Kernels3.Body
@@ -633,7 +648,7 @@ boxes = |ba, ha, bb, hb, gap| {
 			if o < -gap {
 				$apart = Bool.True
 			} else {
-				better = if ($k < 6) o < $best else o * 1.05 + 0.001 < $best
+				better = if ($k < 6) o < $best else o + 0.05 * o.abs() + 0.001 < $best
 				if better {
 					$best = o
 					$ax = l
@@ -912,9 +927,11 @@ predict : Kernels3.Params, Kernels3.Shape, Kernels3.Body -> Kernels3.Body
 predict = |p, s, b|
 	if s.kind == 3 {
 		h = p.h
-		v = v3(b.v.x + p.gx * h, b.v.y + p.gy * h, b.v.z + p.gz * h)
-		t = scale(b.w, h)
-		{ x: add(b.x, b.d), q: turn(b.q, t), v, w: b.w, d: scale(v, h), t }
+		k = p.lin_keep
+		v = v3(b.v.x * k + p.gx * h, b.v.y * k + p.gy * h, b.v.z * k + p.gz * h)
+		om = scale(b.w, p.ang_keep)
+		t = scale(om, h)
+		{ x: add(b.x, b.d), q: turn(b.q, t), v, w: om, d: scale(v, h), t }
 	} else {
 		{ ..b, x: add(b.x, b.d), d: zero, t: zero }
 	}
@@ -1003,7 +1020,9 @@ solve_body = |p, cur, shapes, man, i, s, b| {
 				if d > 0.0 and c > 0.0 and wsum > 0.0 {
 					dl = c / wsum
 					# Friction: the tangent move of the two points in this substep.
-					dp = sub(ma, mb)
+					# Against the move of a kinematic body, so it carries what stands on it.
+					carried = if (sj.kind == 2) scale(add(bj.v, cross(bj.w, rb)), p.h) else mb
+					dp = sub(ma, carried)
 					dtan = sub(dp, scale(n, dot(dp, n)))
 					tl = dot(dtan, dtan).sqrt()
 					total =
@@ -1045,6 +1064,116 @@ solve_twin = |_, w| {
 	[pw, cur, $next, shapes, man]
 }
 
+# The number of partners in the manifold of slot i.
+pairs_in : List(U8), U64 -> F32
+pairs_in = |man, i| {
+	stride = 4 * Kernels3.entry_words.to_u64()
+	base = stride * Kernels3.manifold_points.to_u64() * i
+	var $n = 0.U64
+	var $last = 0.U32
+	var $e = 0.U64
+	var $more = Bool.True
+	while $more and $e < Kernels3.manifold_points.to_u64() {
+		partner = Words.get(man, base + stride * $e)
+		if partner == 0 {
+			$more = Bool.False
+		} else {
+			if partner != $last {
+				$n = $n + 1
+			}
+			$last = partner
+			$e = $e + 1
+		}
+	}
+	$n.to_f32()
+}
+
+# With restitution: the velocities of the substep of a dynamic body, then one Jacobi turn on
+# them (see the text of `bounce` in `phys3.wgsl`).
+bounce_body : Kernels3.Params, List(U8), List(U8), List(U8), U64, Kernels3.Shape, Kernels3.Body -> Kernels3.Body
+bounce_body = |p, cur, shapes, man, i, s, b| {
+	stride = 4 * Kernels3.entry_words.to_u64()
+	base = stride * Kernels3.manifold_points.to_u64() * i
+	h = p.h
+	g = v3(p.gx, p.gy, p.gz)
+	slow = 2.0 * dot(g, g).sqrt() * h
+	na = pairs_in(man, i)
+	v = div(b.d, h)
+	om = div(b.t, h)
+	partner_at = |e| if (e < Kernels3.manifold_points.to_u64()) Words.get(man, base + stride * e) else 0
+	var $dv = zero
+	var $dw = zero
+	var $e = 0.U64
+	while partner_at($e) != 0 {
+		partner = partner_at($e)
+		j = (partner - 1).to_u64()
+		sj = Kernels3.shape_at(shapes, j)
+		bj = Kernels3.body_at(cur, j)
+		var $hits = 0.U32
+		var $suma = zero
+		var $sumb = zero
+		var $n = zero
+		while partner_at($e) == partner {
+			at = base + stride * $e
+			f = |k| Words.get_f32(man, at + 4 * k)
+			la = v3(f(1), f(2), f(3))
+			lb = v3(f(4), f(5), f(6))
+			$n = v3(f(7), f(8), f(9))
+			ra = Kernels3.rot(b.q, la)
+			rb = Kernels3.rot(bj.q, lb)
+			ma = add(b.d, cross(b.t, ra))
+			mb = add(bj.d, cross(bj.t, rb))
+			pa0 = sub(add(add(b.x, b.d), ra), ma)
+			pb0 = sub(add(add(bj.x, bj.d), rb), mb)
+			before = dot(sub(add(b.v, cross(b.w, ra)), add(bj.v, cross(bj.w, rb))), $n)
+			if before > slow and dot(sub(pa0, pb0), $n) + before * h > 0.0 {
+				$hits = $hits + 1
+				$suma = add($suma, ra)
+				$sumb = add($sumb, rb)
+			}
+			$e = $e + 1
+		}
+		if sj.kind != 0 and $hits != 0 {
+			n = $n
+			moving = sj.kind == 3
+			nb = if (moving) pairs_in(man, j) else 1.0
+			vj = if (moving) div(bj.d, h) else bj.v
+			wj = if (moving) div(bj.t, h) else bj.w
+			ra = div($suma, $hits.to_f32())
+			rb = div($sumb, $hits.to_f32())
+			before = dot(sub(add(b.v, cross(b.w, ra)), add(bj.v, cross(bj.w, rb))), n)
+			now = dot(sub(add(v, cross(om, ra)), add(vj, cross(wj, rb))), n)
+			change = -p.restitution * before - now
+			wsum = na * weight(s, b.q, ra, n) + nb * weight(sj, bj.q, rb, n)
+			if change < 0.0 and wsum > 0.0 {
+				imp = scale(n, change / wsum)
+				$dv = add($dv, scale(imp, s.inv_mass))
+				$dw = add($dw, inv_world(b.q, s.inv_i, cross(ra, imp)))
+			}
+		}
+	}
+	{ ..b, x: add(b.x, b.d), d: zero, t: zero, v: add(v, scale($dv, p.relax)), w: add(om, scale($dw, p.relax)) }
+}
+
+bounce_twin : Rg.Twin
+bounce_twin = |_, w| {
+	pw = win(w, 0)
+	cur = win(w, 1)
+	shapes = win(w, 3)
+	man = win(w, 4)
+	p = Kernels3.params_of(pw)
+	var $next = win(w, 2)
+	var $i = 0.U64
+	while $i < p.n.to_u64() {
+		b = Kernels3.body_at(cur, $i)
+		s = Kernels3.shape_at(shapes, $i)
+		moved = if (s.kind == 3) bounce_body(p, cur, shapes, man, $i, s, b) else b
+		$next = put_body($next, $i, moved)
+		$i = $i + 1
+	}
+	[pw, cur, $next, shapes, man]
+}
+
 finish_twin : Rg.Twin
 finish_twin = |_, w| {
 	pw = win(w, 0)
@@ -1056,7 +1185,9 @@ finish_twin = |_, w| {
 	var $poses = win(w, 4)
 	var $i = 0.U64
 	while $i < p.n.to_u64() {
-		b1 = settle(p, Kernels3.shape_at(shapes, $i), Kernels3.body_at(cur, $i))
+		b0 = Kernels3.body_at(cur, $i)
+		# With restitution, `bounce` has given the velocities of the last substep.
+		b1 = if (p.restitution > 0.0) b0 else settle(p, Kernels3.shape_at(shapes, $i), b0)
 		b = { ..b1, x: add(b1.x, b1.d), d: zero, t: zero }
 		$next = put_body($next, $i, b)
 		ws =
@@ -1362,6 +1493,14 @@ expect {
 	got.pts.len() == 4 and near(got.n.y, 1.0, 0.0) and depths.all(|d| near(d, 0.1, 0.0001))
 }
 
+# A cube 0.05 above a floor (a contact ahead of time) has 4 points, not an edge contact: the
+# bias for a face axis holds with an overlap below 0.
+expect {
+	floor = { ..cube(1.0), h: v3(6.0, 0.5, 6.0) }
+	got = Kernels3.points_of(at_rest(v3(0.0, 0.55, 0.0), ident), cube(0.5), at_rest(v3(0.0, -0.5, 0.0), ident), floor, 0.08)
+	got.pts.len() == 4 and near(got.n.y, -1.0, 0.0)
+}
+
 # A cube turned by 45 degrees about y on a floor still gives 4 points (face clip).
 expect {
 	floor = { ..cube(1.0), h: v3(4.0, 0.5, 4.0) }
@@ -1428,9 +1567,9 @@ expect {
 
 # The params window round-trips.
 expect {
-	p = { n: 3, step_lo: 4, step_hi: 5, epoch: 6, asks: 7, large: 8, gw: 9, gh: 10, gd: 11, substeps: 4, dt: 0.5, h: 0.125, gx: 1.5, gy: -2.5, gz: 0.25, cell: 3.0, ox: 4.0, oy: 5.0, oz: 6.0, skin: 0.25, friction: 0.5, relax: 1.0, push: 3.0, pose_mode: 1, pose_cap: 11, events_cap: 12, pose_at: 256, event_at: 512, answer_at: 768, pose_words: 14 }
+	p = { n: 3, step_lo: 4, step_hi: 5, epoch: 6, asks: 7, large: 8, gw: 9, gh: 10, gd: 11, substeps: 4, dt: 0.5, h: 0.125, gx: 1.5, gy: -2.5, gz: 0.25, cell: 3.0, ox: 4.0, oy: 5.0, oz: 6.0, skin: 0.25, friction: 0.5, relax: 1.0, push: 3.0, pose_mode: 1, pose_cap: 11, events_cap: 12, pose_at: 256, event_at: 512, answer_at: 768, pose_words: 14, restitution: 0.75, lin_keep: 0.875, ang_keep: 0.625 }
 	w = Kernels3.params_list(p)
-	w.len() == 30 and Kernels3.params_of(Words.bytes_of(w)) == p
+	w.len() == 33 and Kernels3.params_of(Words.bytes_of(w)) == p
 }
 
 # One solve turn of a cube that sinks 0.1 into a static floor at 4 points: with mass splitting,
@@ -1447,4 +1586,29 @@ expect {
 	out = solve_body(p, cur, shape_bytes, man, 0, cube(0.5), b)
 	w = weight(cube(0.5), ident, v3(0.5, -0.5, 0.5), v3(0.0, -1.0, 0.0))
 	near(out.d.y, 0.1 / w, 0.00001) and out.d.x == 0.0 and near(out.q.w, 1.0, 0.000001) and near(out.q.z, 0.0, 0.000001)
+}
+
+# A cube that comes down on one edge (2 points, 0.5 to the side of its centre) on a static
+# floor, with restitution 0.5: one push at the middle of the edge, so the edge goes up at half
+# the speed it came at (v.y 0.4 and w.z 1.2 from 2 m/s down). Below 2 |g| h it is left alone.
+bounced : F32 -> Kernels3.Body
+bounced = |speed_down| {
+	p = { ..Kernels3.params_of([]), h: 0.01, gy: -10.0, restitution: 0.5, relax: 1.0 }
+	floor = { ..cube(4.0), kind: 1, inv_mass: 0.0, inv_i: zero }
+	shape_bytes = Words.bytes_of(Kernels3.shape_list(cube(0.5)).concat(Kernels3.shape_list(floor)))
+	b = { ..at_rest(v3(0.0, 0.5, 0.0), ident), v: v3(0.0, -speed_down, 0.0), d: v3(0.0, -speed_down * 0.01, 0.0) }
+	cur = Words.bytes_of(Kernels3.body_list(b).concat(Kernels3.body_list(at_rest(v3(0.0, -4.0, 0.0), ident))))
+	entry = |z| [2].concat([0.5.F32, -0.5, z, 0.5, 4.0, z, 0.0, -1.0, 0.0].map(|v| v.to_bits()))
+	man = Words.bytes_of(entry(0.5).concat(entry(-0.5)).concat(List.repeat(0, 60)))
+	bounce_body(p, cur, shape_bytes, man, 0, cube(0.5), b)
+}
+
+expect {
+	out = bounced(2.0)
+	near(out.v.y, 0.4, 0.0001) and near(out.w.z, 1.2, 0.0001) and out.d == zero and near(out.x.y, 0.48, 0.000001)
+}
+
+expect {
+	out = bounced(0.1)
+	near(out.v.y, -0.1, 0.00001) and out.w.z == 0.0
 }

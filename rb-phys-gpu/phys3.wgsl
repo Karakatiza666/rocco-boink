@@ -35,6 +35,9 @@ struct Params {
 	event_at : u32,
 	answer_at : u32,
 	pose_words : u32,
+	restitution : f32,
+	lin_keep : f32,
+	ang_keep : f32,
 }
 
 // The position at the start of the substep, rotation, velocity, angular velocity, the move in
@@ -497,7 +500,7 @@ fn boxes(ba : Body, ha : vec3<f32>, bb : Body, hb : vec3<f32>, gap : f32) -> Poi
 			} else {
 				var better = o < best;
 				if (k >= 6u) {
-					better = o * 1.05 + 0.001 < best;
+					better = o + 0.05 * abs(o) + 0.001 < best;
 				}
 				if (better) {
 					best = o;
@@ -816,9 +819,11 @@ fn predict_body(s : Shape, b : Body) -> Body {
 	out.t = vec3<f32>(0.0, 0.0, 0.0);
 	if (s.kind == 3u) {
 		let h = params.h;
-		let v = vec3<f32>(b.v.x + params.gx * h, b.v.y + params.gy * h, b.v.z + params.gz * h);
-		let t = b.w * h;
-		out = Body(b.x + b.d, turn(b.q, t), v, b.w, v * h, t);
+		let k = params.lin_keep;
+		let v = vec3<f32>(b.v.x * k + params.gx * h, b.v.y * k + params.gy * h, b.v.z * k + params.gz * h);
+		let om = b.w * params.ang_keep;
+		let t = om * h;
+		out = Body(b.x + b.d, turn(b.q, t), v, om, v * h, t);
 	}
 	return out;
 }
@@ -915,7 +920,13 @@ fn solve(@builtin(global_invocation_id) gid : vec3<u32>) {
 		let wsum = na * weight(s, b.q, ra, n) + nb * weight(sj, bj.q, rb, n);
 		if (d > 0.0 && c > 0.0 && wsum > 0.0) {
 			let dl = c / wsum;
-			let dp = ma - mb;
+			// Friction is against the move of a kinematic body in the substep, so it carries
+			// what stands on it.
+			var carried = mb;
+			if (sj.kind == 2u) {
+				carried = (bj.v + cross3(bj.w, rb)) * params.h;
+			}
+			let dp = ma - carried;
 			let dtan = dp - n * dot3(dp, n);
 			let tl = sqrt(dot3(dtan, dtan));
 			var total = n * -dl;
@@ -937,6 +948,112 @@ fn solve(@builtin(global_invocation_id) gid : vec3<u32>) {
 	next[i] = rec_of(out);
 }
 
+// The number of partners in the manifold of slot i (the points of one partner are next to each
+// other).
+fn pairs_in(i : u32) -> f32 {
+	var n = 0u;
+	var last = 0u;
+	for (var e = 0u; e < POINTS; e++) {
+		let partner = man[(i * POINTS + e) * ENTRY];
+		if (partner == 0u) {
+			break;
+		}
+		if (partner != last) {
+			n = n + 1u;
+		}
+		last = partner;
+	}
+	return f32(n);
+}
+
+// Only with restitution above 0, after each solve: the velocities of the substep, then one
+// Jacobi turn on them (Mueller and others 2020), with one push for each partner at the middle
+// of its points that hit. A point hits when it came together faster than 2 |g| h before the
+// solve and it reaches the other body in the substep. The pair then parts at `restitution`
+// times that speed. The mass of a body is split over its partners, not over its points, so a
+// flat face gets the whole push.
+@compute @workgroup_size(64)
+fn bounce(@builtin(global_invocation_id) gid : vec3<u32>) {
+	let i = gid.x;
+	if (i >= params.n) {
+		return;
+	}
+	let s = shape[i];
+	let b = body_of(cur[i]);
+	if (s.kind != 3u) {
+		next[i] = cur[i];
+		return;
+	}
+	let h = params.h;
+	let g = vec3<f32>(params.gx, params.gy, params.gz);
+	let slow = 2.0 * sqrt(dot3(g, g)) * h;
+	let na = pairs_in(i);
+	let ia = vec3<f32>(s.ix, s.iy, s.iz);
+	let v = div3(b.d, h);
+	let om = div3(b.t, h);
+	var dv = vec3<f32>(0.0, 0.0, 0.0);
+	var dw = vec3<f32>(0.0, 0.0, 0.0);
+	var e = 0u;
+	while (e < POINTS && man[(i * POINTS + e) * ENTRY] != 0u) {
+		let partner = man[(i * POINTS + e) * ENTRY];
+		let j = partner - 1u;
+		let sj = shape[j];
+		let bj = body_of(cur[j]);
+		var hits = 0u;
+		var suma = vec3<f32>(0.0, 0.0, 0.0);
+		var sumb = vec3<f32>(0.0, 0.0, 0.0);
+		var n = vec3<f32>(0.0, 0.0, 0.0);
+		while (e < POINTS && man[(i * POINTS + e) * ENTRY] == partner) {
+			let at = (i * POINTS + e) * ENTRY;
+			let la = vec3<f32>(mf(at, 1u), mf(at, 2u), mf(at, 3u));
+			let lb = vec3<f32>(mf(at, 4u), mf(at, 5u), mf(at, 6u));
+			n = vec3<f32>(mf(at, 7u), mf(at, 8u), mf(at, 9u));
+			let ra = rot(b.q, la);
+			let rb = rot(bj.q, lb);
+			let ma = b.d + cross3(b.t, ra);
+			let mb = bj.d + cross3(bj.t, rb);
+			let pa0 = ((b.x + b.d) + ra) - ma;
+			let pb0 = ((bj.x + bj.d) + rb) - mb;
+			let before = dot3((b.v + cross3(b.w, ra)) - (bj.v + cross3(bj.w, rb)), n);
+			if (before > slow && dot3(pa0 - pb0, n) + before * h > 0.0) {
+				hits = hits + 1u;
+				suma = suma + ra;
+				sumb = sumb + rb;
+			}
+			e = e + 1u;
+		}
+		if (sj.kind == 0u || hits == 0u) {
+			continue;
+		}
+		var nb = 1.0;
+		var vj = bj.v;
+		var wj = bj.w;
+		if (sj.kind == 3u) {
+			nb = pairs_in(j);
+			vj = div3(bj.d, h);
+			wj = div3(bj.t, h);
+		}
+		let ra = div3(suma, f32(hits));
+		let rb = div3(sumb, f32(hits));
+		let before = dot3((b.v + cross3(b.w, ra)) - (bj.v + cross3(bj.w, rb)), n);
+		let now = dot3((v + cross3(om, ra)) - (vj + cross3(wj, rb)), n);
+		let change = -params.restitution * before - now;
+		let wsum = na * weight(s, b.q, ra, n) + nb * weight(sj, bj.q, rb, n);
+		if (change < 0.0 && wsum > 0.0) {
+			let imp = n * (change / wsum);
+			dv = dv + imp * s.inv_mass;
+			dw = dw + inv_world(b.q, ia, cross3(ra, imp));
+		}
+	}
+	var out = b;
+	out.x = b.x + b.d;
+	out.d = vec3<f32>(0.0, 0.0, 0.0);
+	out.t = vec3<f32>(0.0, 0.0, 0.0);
+	out.v = v + dv * params.relax;
+	out.w = om + dw * params.relax;
+	next[i] = rec_of(out);
+}
+
 // Pass 6: the velocities of the last substep, and the pose record of each body.
 @compute @workgroup_size(64)
 fn finish(@builtin(global_invocation_id) gid : vec3<u32>) {
@@ -944,7 +1061,11 @@ fn finish(@builtin(global_invocation_id) gid : vec3<u32>) {
 	if (i >= params.n) {
 		return;
 	}
-	var b = settle_body(shape[i], body_of(cur[i]));
+	var b = body_of(cur[i]);
+	// With restitution, `bounce` has given the velocities of the last substep.
+	if (!(params.restitution > 0.0)) {
+		b = settle_body(shape[i], b);
+	}
 	b.x = b.x + b.d;
 	b.d = vec3<f32>(0.0, 0.0, 0.0);
 	b.t = vec3<f32>(0.0, 0.0, 0.0);

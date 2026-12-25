@@ -33,12 +33,15 @@ import Kernels3
 ## drives, cell keys on an x, y, z grid (27 cells near each body), the contacts of the step
 ## (sphere and sphere, sphere and box, box and box with up to 4 points; at most 8 points per
 ## body), then `substeps` substeps of one Jacobi turn each (XPBD: predict, solve, velocities).
+## With `restitution` above 0 each substep ends with a velocity pass (`bounce`).
 ## The solve splits the mass of a body over its contact points, so a stack does not sink; the
 ## friction acts on the move along the contact. Depth that is there at the start of a substep
 ## goes out at 3 m/s at most. Mass is the volume (a box 8 hx hy hz, a sphere 4/3 pi r^3) and
 ## the inertia that of a solid of density 1. A kinematic body moves only by a `Place` of one
-## step (it gets the velocity to arrive there); `Aim` does not move it. No restitution, no
-## damping and no gyroscopic term. The grid wraps in z too.
+## step (it gets the velocity to arrive there); `Aim` does not move it. Friction acts against that
+## velocity, so a kinematic body carries what stands on it. The options `restitution` and
+## `linear_damping` and `angular_damping` are of the whole world (`Phys.Spec.material` is not
+## read). No gyroscopic term. The grid wraps in z too.
 ##
 ## Events: at most one per slot and step, for the lower slot of a pair of which one reports:
 ## `Begin` when it starts to touch a partner (overlap, or a gap below `skin`), `End` when the
@@ -64,8 +67,12 @@ GpuBack(b, p) :: {
 	## `depth`: the cells of the grid on z in a `D3` world (at least 3). `origin`: the corner of
 	## cell (0, 0); `origin_z` its z in a `D3` world. `iterations`: Jacobi turns per step of a `D2`
 	## world. `substeps`: the substeps of a `D3` world, each with one Jacobi turn. `friction`: the
-	## friction of every contact of a `D3` world. `skin`: the gap below which two bodies touch for
-	## events. `tag`: the tag of the readbacks (below 65536).
+	## friction of every contact of a `D3` world. `restitution`: the share (0 to 1) of the speed
+	## of an impact that a contact of a `D3` world gives back; above 0 each substep has one more
+	## pass, and contacts slower than 2 |g| h do not bounce. `linear_damping` and
+	## `angular_damping`: the share per second that the velocities of a dynamic body of a `D3`
+	## world lose (0: none), as `v / (1 + damping h)` in each substep. `skin`: the gap below which
+	## two bodies touch for events. `tag`: the tag of the readbacks (below 65536).
 	Options : {
 		cell : F32,
 		grid : { w : U32, h : U32 },
@@ -75,14 +82,17 @@ GpuBack(b, p) :: {
 		iterations : U32,
 		substeps : U32,
 		friction : F32,
+		restitution : F32,
+		linear_damping : F32,
+		angular_damping : F32,
 		skin : F32,
 		tag : U32,
 	}
 
 	## 1 m cells in a 64 by 64 grid (16 deep in 3D), 4 iterations in 2D, 8 substeps in 3D, friction
-	## 0.5, a skin of 1 cm.
+	## 0.5, no restitution, no damping, a skin of 1 cm.
 	options : GpuBack.Options
-	options = { cell: 1.0, grid: { w: 64, h: 64 }, depth: 16, origin: { x: 0.0, y: 0.0 }, origin_z: 0.0, iterations: 4, substeps: 8, friction: 0.5, skin: 0.01, tag: 0x5048 }
+	options = { cell: 1.0, grid: { w: 64, h: 64 }, depth: 16, origin: { x: 0.0, y: 0.0 }, origin_z: 0.0, iterations: 4, substeps: 8, friction: 0.5, restitution: 0.0, linear_damping: 0.0, angular_damping: 0.0, skin: 0.01, tag: 0x5048 }
 
 	## The fixed numbers of one world.
 	Plan : {
@@ -132,6 +142,8 @@ GpuBack(b, p) :: {
 			(dims3 and o.depth < 3, "depth: at least 3 cells"),
 			(o.grid.w.to_u64() * o.grid.h.to_u64() * deep.to_u64() >= 0xFFFF_FFFF, "grid: too many cells"),
 			(dims3 and o.substeps == 0, "substeps: must be 1 or more"),
+			(dims3 and !(o.restitution >= 0.0 and o.restitution <= 1.0), "restitution: must be 0 to 1"),
+			(dims3 and !(o.linear_damping >= 0.0 and o.angular_damping >= 0.0), "damping: must be 0 or more"),
 			(!(o.cell > 0.0), "cell: must be above 0"),
 			(o.iterations == 0, "iterations: must be 1 or more"),
 			(o.tag > 0xFFFF, "tag: must be below 65536"),
@@ -264,10 +276,15 @@ GpuBack(b, p) :: {
 		step =
 			if pl.dims3 {
 				solve = slots(4, moves.append(Fixed(stream_look)))
-				var $subs = [slots(3, moves), solve]
+				# With restitution, `bounce` gives the velocities, so each substep starts with
+				# `predict`; without it, `advance` gives them.
+				bounces = pl.opts.restitution > 0.0
+				after = if (bounces) [solve, slots(11, moves.append(Fixed(stream_look)))] else [solve]
+				later = if (bounces) 3 else 5
+				var $subs = [slots(3, moves)].concat(after)
 				var $k = 1.U32
 				while $k < pl.opts.substeps {
-					$subs = $subs.append(slots(5, moves)).append(solve)
+					$subs = $subs.append(slots(later, moves)).concat(after)
 					$k = $k + 1
 				}
 				[
@@ -532,6 +549,9 @@ GpuBack(b, p) :: {
 					event_at: pl.event_at,
 					answer_at: pl.answer_at,
 					pose_words: pl.pose_words,
+					restitution: o.restitution,
+					lin_keep: 1.0 / (1.0 + o.linear_damping * ($dt / o.substeps.to_f32())),
+					ang_keep: 1.0 / (1.0 + o.angular_damping * ($dt / o.substeps.to_f32())),
 				}
 				var $p = st.params($pen, 0, 4 * Kernels3.params_words)
 				for w in Kernels3.params_list(p3) {
@@ -1552,4 +1572,147 @@ expect {
 	w3 = view(r3).velocity(bx) ?? still
 	w4 = view(r4).velocity(bx) ?? still
 	w3.wy.abs() > 0.05 and close(w3.wy, w4.wy, 0.0001) and close(w3.wx, 0.0, 0.0001)
+}
+
+# ------------------------------------------------------------ tests: restitution, damping, carry
+
+bouncy : GpuBack.Options
+bouncy = { ..opts3, restitution: 0.8 }
+
+# The greatest y of a body in the steps after `skip`, over `n` steps.
+peak_after : Run, Phys.Body, U64, U64 -> F32
+peak_after = |r, body, skip, n| {
+	var $r = ticks(r, skip)
+	var $top = 0.0.F32
+	var $i = 0.U64
+	while $i < n {
+		$r = tick($r, |s| s)
+		$top = $top.max(pose_of(view($r), body).y)
+		$i = $i + 1
+	}
+	$top
+}
+
+# A sphere and a cube fall 2.5 m: with restitution 0.8 they rise 0.64 of that (the fall takes 71
+# steps), with 0 they stay on the floor.
+drop_peak : GpuBack.Options, Phys.Spec -> F32
+drop_peak = |o, spec| {
+	(r0, b) = add(begin(solid(4), o), spec)
+	(r1, _) = add(r0, floor3)
+	peak_after(r1, b, 75, 75)
+}
+
+expect close(drop_peak(bouncy, ball3(0.0, 3.0, 0.0, 0.5)), 2.1, 0.08) and close(drop_peak(opts3, ball3(0.0, 3.0, 0.0, 0.5)), 0.5, 0.02)
+
+expect close(drop_peak(bouncy, block(Dynamic, at3(0.0, 3.0, 0.0), 0.5, 0.5, 0.5)), 2.1, 0.1)
+
+# With restitution a resting sphere and cube stay at rest (the threshold 2 |g| h), and so does a
+# stack of 3 cubes.
+expect {
+	(r0, b) = add(begin({ ..solid(8), out: { poses: All, velocities: Bool.True } }, bouncy), ball3(3.0, 0.5, 0.0, 0.5))
+	(r1, _) = add(r0, floor3)
+	(r2, _) = add(r1, block(Dynamic, at3(0.0, 0.5, 0.0), 0.5, 0.5, 0.5))
+	(r3, _) = add(r2, block(Dynamic, at3(0.0, 1.5, 0.0), 0.5, 0.5, 0.5))
+	(r4, top) = add(r3, block(Dynamic, at3(0.0, 2.5, 0.0), 0.5, 0.5, 0.5))
+	s = view(ticks(r4, 150))
+	vb = s.velocity(b) ?? still
+	vt = s.velocity(top) ?? still
+	close(pose_of(s, b).y, 0.5, 0.01) and close(vb.vy, 0.0, 0.05) and close(pose_of(s, top).y, 2.5, 0.05) and close(vt.vy, 0.0, 0.1)
+}
+
+# Two equal balls meet head on at 2 m/s each with no gravity: with restitution r they part at
+# 2 r m/s each (momentum is kept).
+head_on : F32 -> (F32, F32)
+head_on = |e| {
+	(r0, a) = add(begin(no_gravity, { ..opts3, restitution: e }), ball3(-1.0, 1.0, 0.0, 0.25))
+	(r1, b) = add(r0, ball3(1.0, 1.0, 0.0, 0.25))
+	mass = 4.0 / 3.0 * pi * 0.015625
+	r2 = tick(r1, |s| s.drive(a, Kick({ ix: 2.0 * mass, iy: 0.0, iz: 0.0 })).drive(b, Kick({ ix: -2.0 * mass, iy: 0.0, iz: 0.0 })))
+	s = view(ticks(r2, 60))
+	((s.velocity(a) ?? still).vx, (s.velocity(b) ?? still).vx)
+}
+
+expect {
+	(a1, b1) = head_on(1.0)
+	(a5, b5) = head_on(0.5)
+	close(a1, -2.0, 0.05) and close(b1, 2.0, 0.05) and close(a5, -1.0, 0.05) and close(b5, 1.0, 0.05)
+}
+
+# Linear damping 1 per second: after 1 s the speed is 1 / (1 + h)^800 of it (h = 1.25 ms).
+damped : F32, F32 -> Phys.Velocity
+damped = |lin, ang| {
+	(r0, b) = add(begin(no_gravity, { ..opts3, linear_damping: lin, angular_damping: ang }), ball3(0.0, 1.0, 0.0, 0.25))
+	mass = 4.0 / 3.0 * pi * 0.015625
+	r1 = tick(r0, |s| s.drive(b, Kick({ ix: 2.0 * mass, iy: 0.0, iz: 0.0 })))
+	view(ticks(r1, 100)).velocity(b) ?? still
+}
+
+expect close(damped(1.0, 0.0).vx, 2.0 * 0.3636, 0.01) and close(damped(0.0, 5.0).vx, 2.0, 0.0001)
+
+# Angular damping takes the spin of a box (given by a hit) and leaves its speed.
+spun : F32 -> (Phys.Velocity, Phys.Velocity)
+spun = |ang| {
+	(r0, bx) = add(begin(no_gravity, { ..opts3, angular_damping: ang }), block(Dynamic, at3(4.0, 1.0, 0.0), 0.5, 0.5, 0.5))
+	(r1, bl) = add(r0, ball3(2.0, 1.0, 0.4, 0.25))
+	r2 = tick(r1, |s| s.drive(bl, Kick({ ix: 4.0 / 3.0 * pi * 0.015625 * 5.0, iy: 0.0, iz: 0.0 })))
+	r3 = ticks(tick(ticks(r2, 30), |s| s.remove(bl)), 2)
+	r4 = ticks(r3, 20)
+	(view(r3).velocity(bx) ?? still, view(r4).velocity(bx) ?? still)
+}
+
+# 160 substeps at 2 per second: the spin is 1 / (1.0025)^160 = 0.670 of it.
+expect {
+	(a, b) = spun(2.0)
+	a.wy.abs() > 0.05 and close(b.wy / a.wy, 0.6707, 0.005) and close(b.vx, a.vx, 0.0001)
+}
+
+expect GpuBack.plan(solid(4), { ..opts3, restitution: 1.5 }) == Err(Refused(["restitution: must be 0 to 1"]))
+expect GpuBack.plan(solid(4), { ..opts3, restitution: -0.1 }) == Err(Refused(["restitution: must be 0 to 1"]))
+expect GpuBack.plan(solid(4), { ..opts3, linear_damping: -1.0 }) == Err(Refused(["damping: must be 0 or more"]))
+expect GpuBack.plan(solid(4), { ..opts3, angular_damping: -1.0 }) == Err(Refused(["damping: must be 0 or more"]))
+expect GpuBack.plan(flat(4), { ..opts, restitution: 1.5 }).is_ok()
+
+# A cube stands on a kinematic slab that a `Place` moves at 1 m/s along x for 1 s: friction
+# carries it (it starts 0.1 m behind, as friction gives 5 m/s^2). Then the slab stops, and so
+# does the cube.
+carried : GpuBack.Options -> (F32, F32, F32, F32)
+carried = |o| {
+	(r0, deck) = add(begin({ ..solid(4), out: { poses: All, velocities: Bool.True } }, o), block(Kinematic, at3(0.0, -0.5, 0.0), 3.0, 0.5, 3.0))
+	(r1, c) = add(r0, block(Dynamic, at3(0.0, 0.5, 0.0), 0.5, 0.5, 0.5))
+	var $r = ticks(r1, 30)
+	var $i = 1.U64
+	while $i <= 100 {
+		x = $i.to_f32() * 0.01
+		$r = tick($r, |s| s.drive(deck, Place(at3(x, -0.5, 0.0))))
+		$i = $i + 1
+	}
+	s = view($r)
+	after = view(ticks($r, 60))
+	(pose_of(s, c).x, (s.velocity(c) ?? still).vx, pose_of(after, c).x, (after.velocity(c) ?? still).vx)
+}
+
+expect {
+	(x1, v1, x2, v2) = carried(opts3)
+	close(x1, 0.9, 0.06) and close(v1, 1.0, 0.03) and x2 > x1 and x2 < 1.1 and close(v2, 0.0, 0.01)
+}
+
+expect {
+	(x1, v1, _, _) = carried(bouncy)
+	close(x1, 0.9, 0.08) and close(v1, 1.0, 0.1)
+}
+
+# A kinematic turntable: a cube at 1 m from the axis turns with it (0.5 rad/s for 2 s, 1 rad).
+expect {
+	(r0, table) = add(begin(solid(4), opts3), block(Kinematic, at3(0.0, -0.5, 0.0), 3.0, 0.5, 3.0))
+	(r1, c) = add(r0, block(Dynamic, at3(1.0, 0.25, 0.0), 0.25, 0.25, 0.25))
+	var $r = ticks(r1, 30)
+	var $i = 1.U64
+	while $i <= 200 {
+		half = $i.to_f32() * 0.0025
+		turned = { ..at3(0.0, -0.5, 0.0), qy: rocco_sin(half), qw: rocco_cos(half) }
+		$r = tick($r, |s| s.drive(table, Place(turned)))
+		$i = $i + 1
+	}
+	p = pose_of(view($r), c)
+	close(p.x, 0.54, 0.06) and close(p.z, -0.84, 0.06) and close(p.y, 0.25, 0.01)
 }
