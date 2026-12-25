@@ -399,6 +399,37 @@ expect {
 	close(red(right, 4, 3), 0.5) and close(red(right, 5, 3), 0.5) and close(red(down, 3, 5), 1) and close(red(down, 3, 4), 0)
 }
 
+# The velocity is carried along itself, between the faces around the point it came from. With
+# x velocity i on face i and half a second, face i came from i / 2; with y velocity j, the same
+# down the y faces.
+expect {
+	along_x = advance(start(run_of(still(10, 8)), |i, _| (i.to_f32(), 0), 0, 0), 0.5)
+	along_y = advance(start(run_of(still(8, 10)), |_, j| (0, j.to_f32()), 0, 0), 0.5)
+	close(u_of(along_x, 4, 3), 2) and close(u_of(along_x, 3, 3), 1.5) and close(v_of(along_y, 3, 4), 2) and close(v_of(along_y, 3, 3), 1.5)
+}
+
+# The x faces are half a cell below the corner and the y faces half a cell to its right: a
+# velocity that changes across its own axis stays.
+expect {
+	rows = advance(start(run_of(still(10, 8)), |_, j| (j.to_f32(), 0), 0, 0), 0.1)
+	cols = advance(start(run_of(still(10, 8)), |i, _| (0, i.to_f32()), 0, 0), 0.1)
+	close(u_of(rows, 6, 2), 2) and close(v_of(cols, 3, 5), 3)
+}
+
+# A point next to a wall takes the 0 of the wall face, whatever the buffer holds there.
+expect {
+	left = advance(start(run_of(still(8, 8)), |_, _| (1, 0), 0, 0), 0.5)
+	top = advance(start(run_of(still(8, 8)), |_, _| (0, 1), 0, 0), 0.5)
+	close(u_of(left, 1, 3), 0.5) and close(v_of(top, 3, 1), 0.5)
+}
+
+# The dye moves at the mean of the two faces of its cell: after the step the x velocity of face
+# i is i / 2, so cell 4 came from 4.5 - 2.25 / 2 = 3.375, seven eighths of it from cell 3.
+expect {
+	r = advance(start(run_of(still(10, 8)), |i, _| (i.to_f32(), 0), 3, 3), 0.5)
+	close(red(r, 4, 3), 0.875)
+}
+
 # Drag and fade take a part of the velocity and of the dye each second, down to nothing.
 expect {
 	cfg = { ..still(10, 6), drag: 0.5, fade: 0.25 }
