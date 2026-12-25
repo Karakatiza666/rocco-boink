@@ -142,7 +142,8 @@ if (RUN !== 'nogpu') {
 }
 
 // A curtain at the start, before the hunter is pushed: some points of a grid over the frame are
-// its dark red (the props are brown, the hit marker is brighter).
+// its dark red (the props are brown, the hit marker is brighter). CI (SwiftShader) shows 12 to 19
+// such points and a local run more, so the bound is 8; with no curtain the count is 0.
 if (RUN !== 'nogpu') {
   check(await until(async () => (await hud()).curtains === 1, 120000), 'the curtains load');
   await sleep(500);
@@ -150,7 +151,7 @@ if (RUN !== 'nogpu') {
   for (let y = 0; y < 45; y++) for (let x = 0; x < 60; x++) grid.push([(x + 0.5) / 60, (y + 0.5) / 45]);
   const px = await page.evaluate((p) => window.boinkPresented(p), grid);
   const red = px.filter(([r, g, b]) => r > 80 && r < 170 && g < r / 2 && b < r / 2).length;
-  check(red >= 20, `a curtain is drawn (${red} of ${grid.length} points dark red)`);
+  check(red >= 8, `a curtain is drawn (${red} of ${grid.length} points dark red)`);
 }
 
 // The pointer lock: a click on the canvas asks for it (the click also fires once).
