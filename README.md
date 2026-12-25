@@ -26,7 +26,7 @@ that uses `rb-input` must name the same `core` (`.tmp/roc-boink/packages/core/ma
 | --- | --- |
 | `rb-core` | entity stores (`Store`, with a track of 3D poses), the fixed-step game spec (`Game`), the latency rules (`Late`) |
 | `rocco-math` | vectors, quaternions, poses, matrices, a camera with its culling planes, std140 packers, and `sin`, `cos`, `atan2`, `sqrt` with the same bits on every target |
-| `rb-draw` | the draw encoder (`Pen`), sprite batches (`Draw`), the sprite pipeline (`Sprites`), lit meshes in 3D with a depth texture (`Solid`) |
+| `rb-draw` | the draw encoder (`Pen`), sprite batches (`Draw`), the sprite pipeline (`Sprites`), lit meshes in 3D with a depth texture (`Solid`), with draws from GPU buffers (streams, cloth meshes, indirect), debug lines and a 2D HUD over the 3D pass |
 | `rb-phys` | one physics API for every backend: `Sim`, the wire format, admission, queries against kept views, snapshots, the state hash (no backend) |
 | `rb-phys-cpu` | the CPU backend of `rb-phys`: a 3D world of spheres, boxes, capsules and static meshes, with characters, bullets, history, corrections, the `Inline` backend and the `Golden` scene with its state hashes |
 | `rb-phys-worker` | the default backend of `rb-phys`: `Port`, which runs the CPU world in a Worker service, and `Service`, the code of that service |

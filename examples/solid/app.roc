@@ -18,7 +18,10 @@ import core.View
 import html.Html exposing [attr, el, text_of]
 import rb.Game
 import rb.Store
+import draw.Draw
+import draw.Pen
 import draw.Solid
+import draw.Sprites
 import math.Camera
 import math.Math
 import math.Quat
@@ -26,6 +29,9 @@ import math.Quat
 # Lit meshes in 3D with rb-draw `Solid` (README.md of this folder): a floor, the five built-in
 # meshes that turn, a ring of 240 small cubes that goes round, and in the middle a green cube in
 # front of a larger magenta cube (the depth probe of tests/solid). The camera stands still.
+# Also the other draws of `Solid`: a stream of yellow spheres from a GPU buffer, a cyan flag
+# from position and normal buffers (seen from its back), a red line, and a 2D sprite on top. The
+# pipeline of the indirect draw is made but not used (the pinned roc-boink has no op 0x010C).
 
 # An entity in 3D: its place, the axis and the angle of its turn, the turn a second, its look.
 Prop := { x : F32, y : F32, z : F32, axis : { x : F32, y : F32, z : F32 }, angle : F32, spin : F32, orbit : F32, look : Solid.Look }.{
@@ -113,9 +119,56 @@ spec = {
 	merge: |_a, _b| {},
 }
 
-# The instance limits of the three batches.
+# The instance limits of the three batches, then one record for the stream, the flag and the line.
 limits : List(U32)
-limits = [16, 256, 2]
+limits = [16, 256, 2, 1, 1, 1]
+
+# The stream: 4 spheres, records of 32 bytes (position, 4 bytes not read, quaternion).
+stream_count : U32
+stream_count = 4
+
+stream_layout : Solid.Layout
+stream_layout = { stride: 32, position: Xyz(0), rotation: Quat(16) }
+
+stream_records : List(F32)
+stream_records = [-2.0, -1.0, 1.0, 2.0].fold([], |l, x| l.concat([x, 3, 2, 0, 0, 0, 0, 1]))
+
+# The flag: a square facing the camera, 16 bytes a vertex. Its triangles turn clockwise seen
+# from the camera, and its normals point away from it, so the camera sees the back.
+mesh_layout : Solid.MeshLayout
+mesh_layout = { position: { stride: 16, offset: 0 }, normal: { stride: 16, offset: 0 } }
+
+flag_positions : List(F32)
+flag_positions = [-4.2, 1.7, 0, 0, -2.8, 1.7, 0, 0, -2.8, 2.7, 0, 0, -4.2, 2.7, 0, 0]
+
+flag_normals : List(F32)
+flag_normals = [0, 0, -1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0, 0, -1, 0]
+
+# Six 16-bit indices: 0 2 1, 0 3 2.
+flag_indices : List(U8)
+flag_indices = [0, 0, 2, 0, 1, 0, 0, 0, 3, 0, 2, 0]
+
+bytes_of : List(F32) -> List(U8)
+bytes_of = |xs|
+	xs.fold(
+		[],
+		|l, x| {
+			w = x.to_bits()
+			l.append(w.to_u8_wrap()).append(w.shr_zf_wrap(8).to_u8_wrap()).append(w.shr_zf_wrap(16).to_u8_wrap()).append(w.shr_zf_wrap(24).to_u8_wrap())
+		},
+	)
+
+# The 2D sprite on top: at the lower left corner.
+Mark := { x : F32 }.{
+	pose : Mark -> Store.Pose
+	pose = |m| { x: m.x, y: 560, angle: 0 }
+
+	alive : Mark -> Bool
+	alive = |_m| True
+
+	draw : Mark, Pen, Store.Pose -> Pen
+	draw = |_m, pen, at| pen.sprite(Pen.sprite_of({ cell: 0, size: 48 }), at)
+}
 
 camera : Camera.Camera
 camera = Camera.look_at({ x: 0, y: 1, z: 10 }, { x: 0, y: 1, z: 0 })
@@ -123,7 +176,9 @@ camera = Camera.look_at({ x: 0, y: 1, z: 10 }, { x: 0, y: 1, z: 0 })
 light : Solid.Light
 light = Solid.sun
 
-Play : { game : Game.State(W, {}), solid : Solid, size : { width : U32, height : U32 } }
+Extra : [Loading, On({ stream : U64, flag_positions : U64, flag_normals : U64, flag_indices : U64, stream_pipeline : U64, mesh_pipeline : U64, line_pipeline : U64 })]
+
+Play : { game : Game.State(W, {}), solid : Solid, hud : Draw, marks : Store(Mark), extra : Extra, size : { width : U32, height : U32 } }
 
 Model : { play : Play, note : Str }
 
@@ -136,7 +191,14 @@ init! : Str, Ctx(Model) => Model
 init! = |_flags, ctx| {
 	ctx.run!(|io| run!(io))
 	{
-		play: { game: Game.start(spec, world({})), solid: Solid.new(65536 + Solid.instance_bytes(limits)), size: { width: 800, height: 600 } },
+		play: {
+			game: Game.start(spec, world({})),
+			solid: Solid.new(65536 + Solid.instance_bytes(limits)),
+			hud: Draw.new(1024),
+			marks: Store.with_capacity(1).spawn({ x: 40 }).0,
+			extra: Loading,
+			size: { width: 800, height: 600 },
+		},
 		note: "",
 	}
 }
@@ -144,12 +206,34 @@ init! = |_flags, ctx| {
 # One frame: the fixed steps, then the draw at the pose between the last two steps.
 frame_step : Play, Frame.Input -> Play
 frame_step = |play, i| {
-	{ game, solid, size } = play
+	{ game, solid, hud, marks, extra, size } = play
 	g = Game.step(spec, game, { now_ns: i.now_ns, first: {}, later: {} })
 	alpha = Game.alpha(g)
-	s = solid.begin(camera, size, light).batch(g.user.probe, alpha, 2).batch(g.user.props, alpha, 16).batch(g.user.ring, alpha, 256).finish()
-	{ game: g, solid: s, size }
+	over = hud.begin(size).batch(marks, 1, 1).finish()
+	batched = solid.begin(camera, size, light).batch(g.user.probe, alpha, 2).batch(g.user.props, alpha, 16).batch(g.user.ring, alpha, 256)
+	s = draw_extra(batched, extra).finish().overlay(over.commands())
+	{ game: g, solid: s, hud: over, marks, extra, size }
 }
+
+draw_extra : Solid, Extra -> Solid
+draw_extra = |solid, extra|
+	match extra {
+		Loading => solid
+		On(x) =>
+			solid
+				.stream({ pipeline: x.stream_pipeline, buffer: x.stream, offset: 0, count: stream_count, look: look_of(Sphere, 0xFF00_FFFF, 0.35, 0.35, 0.35) })
+				.mesh_stream(
+					{
+						pipeline: x.mesh_pipeline,
+						positions: { buffer: x.flag_positions, offset: 0 },
+						normals: { buffer: x.flag_normals, offset: 0 },
+						indices: { buffer: x.flag_indices, format: Index16 },
+						count: 6,
+						colour: 0xFFFF_FF00,
+					},
+				)
+				.line({ pipeline: x.line_pipeline, from: { x: -1.5, y: 3.8, z: 2 }, to: { x: 1.5, y: 3.8, z: 2 }, colour: 0xFF00_00FF })
+	}
 
 out : Play -> Frame.Out
 out = |play| {
@@ -176,7 +260,38 @@ scene! = |io| {
 	var $depth = device.texture!({ width: $surface.width, height: $surface.height, format: Depth32, usage: [Target], owner: App }, [])?
 	scene = { target: $surface.id, depth: $depth.id, pipeline: pipeline.id, group: group.id, camera: camera_buffer.id, instances: instances.id, vertices: vertices.id, indices: indices.id, clear: { r: 0.55, g: 0.7, b: 0.9, a: 1 } }
 	size = { width: $surface.width, height: $surface.height }
-	io.write!(|m| { ..m, play: { ..m.play, solid: m.play.solid.ready(scene), size } })
+	stream = device.upload!({ usage: [Vertex], owner: App }, bytes_of(stream_records))?
+	positions = device.upload!({ usage: [Vertex], owner: App }, bytes_of(flag_positions))?
+	normals = device.upload!({ usage: [Vertex], owner: App }, bytes_of(flag_normals))?
+	flag_index_buffer = device.upload!({ usage: [Index], owner: App }, flag_indices)?
+	stream_pipeline = render.pipeline!(Solid.stream_shape(Screen, stream_layout))?
+	mesh_pipeline = render.pipeline!(Solid.mesh_shape(Screen, mesh_layout))?
+	line_pipeline = render.pipeline!(Solid.line_shape(Screen))?
+	# The indirect draw is not made here; its pipeline and a bind group are, so the host checks them.
+	list_pipeline = render.pipeline!(Solid.list_shape(Screen))?
+	list = device.buffer!({ size: 512, usage: [Storage], owner: App })?
+	stored = device.buffer!({ size: 48, usage: [Storage], owner: App })?
+	_list_group = render.bind_group!(list_pipeline, 0, [Buf(camera_buffer, 0, 0), Buf(list, 256, 0), Buf(stored, 0, 0)])?
+	atlas = Sprites.atlas(1, 16, |_cell, u, v| Sprites.disc(0x0000_00FF, u, v))
+	texture = device.texture!({ width: atlas.width, height: atlas.height, format: Rgba8, usage: [Sampled], owner: App }, atlas.bytes)?
+	sampler = device.sampler!({ filter: Linear, wrap: Clamp })?
+	view_buffer = device.buffer!({ size: Sprites.view_bytes, usage: [Uniform], owner: App })?
+	marks = device.buffer!({ size: Draw.instance_bytes([1]), usage: [Storage], owner: App })?
+	sprite_pipeline = render.pipeline!(Sprites.shape(Screen))?
+	sprite_group = render.bind_group!(sprite_pipeline, 0, [Buf(view_buffer, 0, 0), Buf(marks, 0, 0), Tex(texture), Samp(sampler)])?
+	hud_scene = { target: $surface.id, pipeline: sprite_pipeline.id, group: sprite_group.id, view: view_buffer.id, instances: marks.id, cells: 1, clear: { r: 0, g: 0, b: 0, a: 1 } }
+	extra = On(
+		{
+			stream: stream.id,
+			flag_positions: positions.id,
+			flag_normals: normals.id,
+			flag_indices: flag_index_buffer.id,
+			stream_pipeline: stream_pipeline.id,
+			mesh_pipeline: mesh_pipeline.id,
+			line_pipeline: line_pipeline.id,
+		},
+	)
+	io.write!(|m| { ..m, play: { ..m.play, solid: m.play.solid.ready(scene), hud: m.play.hud.ready(hud_scene).keep(True), extra, size } })
 	var $old = 0.U64
 	while True {
 		$surface = device.resized!($surface)?
@@ -188,7 +303,7 @@ scene! = |io| {
 		target = $surface.id
 		depth = $depth.id
 		next = { width: $surface.width, height: $surface.height }
-		io.write!(|m| { ..m, play: { ..m.play, solid: m.play.solid.retarget(target, depth), size: next } })
+		io.write!(|m| { ..m, play: { ..m.play, solid: m.play.solid.retarget(target, depth), hud: m.play.hud.retarget(target), size: next } })
 	}
 }
 

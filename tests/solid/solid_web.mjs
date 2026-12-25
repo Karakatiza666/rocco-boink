@@ -3,7 +3,10 @@
 //   node solid_web.mjs <roc-boink checkout> <app.wasm> <frames>
 // Checks: the depth test (the green cube in front hides the middle of the larger magenta cube
 // behind it, which the frame draws after it; the magenta cube shows around it; the sky in a
-// corner); seven indexed draws in each drawing turn (one for each mesh of each batch); at most 2
+// corner); a yellow sphere of the stream, the cyan flag (seen from its back, lit), the red line
+// and the red sprite over the 3D pass; nine indexed draws in each drawing turn (one for each
+// mesh of each batch, one for the stream, one for the flag) and two other draws (the line and the
+// sprites); at most 2
 // allocations a turn (the model box and the reports list of the check host) and the command list
 // keeps its place; after a resize of the canvas, the same depth test on the new target with its new
 // depth texture; no page error. Exit 1 on a failed check.
@@ -61,7 +64,7 @@ function probe() {
       const out = x.frame(v);
       p.turns++;
       if (!p.on) return out;
-      const t = { allocs: x.stat_allocs?.() ?? -1, draws: 0 };
+      const t = { allocs: x.stat_allocs?.() ?? -1, draws: 0, plain: 0 };
       if (out) {
         const [at, len] = new Uint32Array(x.memory.buffer, out, 2);
         if (len) p.places.add(at);
@@ -71,6 +74,7 @@ function probe() {
           let n = head >>> 16;
           if (n === 0) n = w.getUint32(i + 4, true);
           if ((head & 0xffff) === 0x0108) t.draws++;
+          if ((head & 0xffff) === 0x0107) t.plain++;
           if (n === 0) break;
           i += 4 * n;
         }
@@ -107,7 +111,7 @@ const n = c.list.length;
 const drawing = c.list.filter((t) => t.draws > 0);
 console.log(`${n} turns: ${drawing.length} with draws; draws per turn ${JSON.stringify(counts(c.list.map((t) => t.draws)))}`);
 console.log(`allocations per turn ${JSON.stringify(counts(c.list.map((t) => t.allocs)).slice(0, 8))}; counters ${JSON.stringify(stats)}, list places ${c.places.length}`);
-check(drawing.length > 0 && drawing.every((t) => t.draws === 7), 'seven indexed draws in each drawing turn');
+check(drawing.length > 0 && drawing.every((t) => t.draws === 9 && t.plain === 2), 'nine indexed draws and two other draws in each drawing turn');
 check(c.list.every((t) => t.allocs >= 0 && t.allocs <= 2), `at most 2 allocations a turn: the model box and the reports list of the check host (${JSON.stringify(counts(c.list.map((t) => t.allocs)).slice(0, 4))})`);
 check(stats.moved === 0 && stats.shared === 0 && c.places.length === 1, `the command list keeps its pointer and capacity (moved ${stats.moved}, shared ${stats.shared}, places ${c.places.length})`);
 
@@ -121,6 +125,20 @@ const magenta = ([a, g, b]) => a > 100 && b > 100 && g < 60;
 check(green(mid), `the near cube hides the far cube that is drawn after it (middle ${mid})`);
 check(magenta(below) && magenta(side), `the far cube shows around the near one (${below}; ${side})`);
 check(Math.abs(sky[1] - Math.round(0.7 * 255)) <= 3 && !green(sky) && !magenta(sky), `the sky in a corner (${sky})`);
+
+// The stream, the flag, the line and the sprite. The bytes of a pixel are in the order of the
+// canvas format, so swap them to RGB.
+const bgra = await page.evaluate(() => navigator.gpu.getPreferredCanvasFormat() === 'bgra8unorm');
+const rgb = ([a, g, b]) => (bgra ? [b, g, a] : [a, g, b]);
+const column = [];
+for (let v = 0.185; v <= 0.21; v += 1 / 600) column.push([0.5, v]);
+const [ball, flag, mark, ...across] = (await page.evaluate((at) => window.boinkPresented(at), [[0.338, 0.283], [0.273, 0.396], [0.05, 0.933], ...column])).map(rgb);
+console.log(`stream ${ball}, flag ${flag}, sprite ${mark}`);
+check(ball[0] > 100 && ball[1] > 100 && ball[2] < 60, `a yellow sphere of the stream (${ball})`);
+// Lit from its own side: 0.25 ambient plus the sun, about 0.6 of 255; unlit it would be 64.
+check(flag[0] < 60 && flag[1] > 110 && flag[2] > 110, `the flag from its back, lit (${flag})`);
+check(across.some(([r, g, b]) => r > 200 && g < 60 && b < 60), 'the red line');
+check(mark[0] > 200 && mark[1] < 60 && mark[2] < 60, `the sprite over the 3D pass (${mark})`);
 
 // A resize: the next target has a new size and a new depth texture; the probe holds there too.
 // The canvas is at most 800 pixels wide and at most the page wide: a narrower page makes it

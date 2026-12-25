@@ -100,15 +100,20 @@ Pen :: { bytes : List(U8), open : U64, count : U32, limit : U32, batches : List(
 		}
 	}
 
-	## Engine: one render pass into `target`, cleared to `clear`, that draws each batch of the
-	## frame with `pipeline` and bind group `group` (group 0): 6 vertices an instance.
-	pass : Pen, Key, { target : U64, pipeline : U64, group : U64, clear : { r : F32, g : F32, b : F32, a : F32 } } -> Pen
+	## Engine: one render pass into `target`, cleared to `clear` (with `keep`, what is in the
+	## target stays), that draws each batch of the frame with `pipeline` and bind group `group`
+	## (group 0): 6 vertices an instance.
+	pass : Pen, Key, { target : U64, keep : Bool, pipeline : U64, group : U64, clear : { r : F32, g : F32, b : F32, a : F32 } } -> Pen
 	pass = |pen, _key, p| {
 		{ bytes, open, count, limit, batches } = pen
+		load = match p.keep {
+			True => 1
+			False => 0
+		}
 		head = bytes
 			|> word(0x0101 + 65536 * 9)
 			|> word(p.target.to_u32_wrap())
-			|> word(0)
+			|> word(load)
 			|> word(p.clear.r.to_bits())
 			|> word(p.clear.g.to_bits())
 			|> word(p.clear.b.to_bits())
@@ -154,6 +159,19 @@ Pen :: { bytes : List(U8), open : U64, count : U32, limit : U32, batches : List(
 			limit,
 			batches,
 		}
+	}
+
+	## Engine: append the records of another command list, without its contract word.
+	append : Pen, Key, List(U8) -> Pen
+	append = |pen, _key, list| {
+		{ bytes, open, count, limit, batches } = pen
+		var $out = bytes
+		var $i = 4.U64
+		while $i < list.len() {
+			$out = $out.append(list.get($i) ?? 0)
+			$i = $i + 1
+		}
+		{ bytes: $out, open, count, limit, batches }
 	}
 
 	## Engine: close the write that `open_write` opened: patch its length and byte count from
@@ -275,15 +293,23 @@ expect {
 		.sprite(dot, pose(0, 0, 0))
 		.sprite(dot, pose(0, 0, 0))
 		.end_batch(k)
-		.pass(k, { target: 5, pipeline: 6, group: 9, clear: { r: 0, g: 0.5, b: 1, a: 1 } })
+		.pass(k, { target: 5, keep: Bool.False, pipeline: 6, group: 9, clear: { r: 0, g: 0.5, b: 1, a: 1 } })
 	tail = words(pen.commands(k)).drop_first(1 + 10 + 6 + 14)
 	tail == [0x0009_0101, 5, 0, 0, 0x3F000000, 0x3F800000, 0x3F800000, 0, 0, 0x0002_0103, 6, 0x0004_0104, 0, 9, 0, 0x0005_0107, 6, 1, 0, 0, 0x0005_0107, 6, 2, 0, 8, 0x0001_0102]
 }
 
+# With `keep`, the pass loads the target.
+expect words(Pen.new(k, 64).pass(k, { target: 5, keep: Bool.True, pipeline: 6, group: 9, clear: { r: 0, g: 0, b: 0, a: 0 } }).commands(k)).take_first(4) == [1, 0x0009_0101, 5, 1]
+
+# `append` puts the records of another list after these, without its contract word.
+expect words(Pen.new(k, 64).put(k, 7).append(k, Pen.new(k, 64).put(k, 8).put(k, 9).commands(k)).commands(k)) == [1, 7, 8, 9]
+
+expect words(Pen.new(k, 64).append(k, []).commands(k)) == [1]
+
 # reset keeps the contract word only; the batches of the last frame are gone.
 expect {
 	pen = Pen.new(k, 64).begin_batch(k, 7, 0, 4).sprite(dot, pose(0, 0, 0)).end_batch(k).reset(k)
-	words(pen.pass(k, { target: 1, pipeline: 2, group: 3, clear: { r: 0, g: 0, b: 0, a: 0 } }).commands(k)) == [1, 0x0009_0101, 1, 0, 0, 0, 0, 0, 0, 0, 0x0002_0103, 2, 0x0004_0104, 0, 3, 0, 0x0001_0102]
+	words(pen.pass(k, { target: 1, keep: Bool.False, pipeline: 2, group: 3, clear: { r: 0, g: 0, b: 0, a: 0 } }).commands(k)) == [1, 0x0009_0101, 1, 0, 0, 0, 0, 0, 0, 0, 0x0002_0103, 2, 0x0004_0104, 0, 3, 0, 0x0001_0102]
 }
 
 expect words(Pen.new(k, 64).write4(k, 4, (1, 2, 3, 4)).commands(k)) == [1, 0x0009_0201, 4, 0, 0, 16, 1, 2, 3, 4]
