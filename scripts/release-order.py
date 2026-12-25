@@ -162,7 +162,10 @@ def examples(tree, dist):
             continue
         new = DEP.sub(sub, text)
         open(path, "w").write(new)
-        bad += [f"{os.path.relpath(path, tree)}: {d}" for d in DEP.findall(header(new)) if d.startswith("../")]
+        # A path that stays in the examples (one example imports the package of another) is good.
+        here, top = os.path.dirname(path), os.path.abspath(tree) + os.sep
+        bad += [f"{os.path.relpath(path, tree)}: {d}" for d in DEP.findall(header(new))
+                if d.startswith("../") and not os.path.abspath(os.path.join(here, d)).startswith(top)]
     if bad:
         sys.exit("release-order: paths left in the examples: " + ", ".join(bad))
 
