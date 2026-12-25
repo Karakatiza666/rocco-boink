@@ -70,7 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           pin=$(cat .roc-version)
-          for f in packages/*/main.roc examples/prophunt/hunt/main.roc examples/prophunt3d/hunt3/main.roc examples/rays/field/main.roc tests/encoder/main.roc tests/gpu/main.roc tests/determinism/platform/main.roc tests/determinism/app.roc; do
+          for f in packages/*/main.roc examples/prophunt/hunt/main.roc examples/prophunt3d/hunt3/main.roc examples/rays/field/main.roc tests/encoder/main.roc tests/gpu/main.roc tests/interop/main.roc tests/determinism/platform/main.roc tests/determinism/app.roc; do
             grep -qF "roc: \"$pin\"" "$f" || { echo "$f does not pin $pin" >&2; exit 1; }
           done
       - name: Fetch roc-boink at its pin
@@ -89,6 +89,15 @@ jobs:
       # arm64 is the same command on an ubuntu-24.04-arm runner (with the aarch64 Roc and Zig).
       - name: CPU physics gives the golden words on x86_64 and wasm32
         run: ZIG="$PWD/.tmp/zig/zig" timeout 590 tests/determinism/run.sh x64 wasm32
+      - name: rocco-engine v0.18.0 (linalg and camera by URL) passes its values to math and draw
+        run: |
+          set -uo pipefail
+          mkdir -p .tmp
+          status=0
+          timeout 590 tools/roc/roc test -j1 --specialize=yes tests/interop/main.roc > .tmp/interop.log 2>&1 || status=$?
+          cat .tmp/interop.log
+          # rocco-engine's Pose.roc has shadowing warnings, so roc test exits 2 with every test passing
+          grep -q "^All ([0-9]*) tests passed" .tmp/interop.log || { echo "interop: tests failed (exit $status)" >&2; exit 1; }
   gpu-twin:
     runs-on: ubuntu-latest
     timeout-minutes: 30

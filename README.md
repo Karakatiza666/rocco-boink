@@ -36,7 +36,7 @@ The records are structural, so values pass between the two with no conversion.
 
 Limits today:
 
-- No test builds rocco-engine and rocconstein packages in one app yet.
+- `tests/interop` builds rocco-engine v0.18.0 `linalg` and `camera` (by URL) with `math` and `draw` in one app, and CI runs it. Only these two packages are covered.
 - rocco-engine v0.18.0 is built with Roc `0.1.0`. rocconstein uses the nightly in `.roc-version`.
 - `draw` and `gpu` write GPU commands as words in the format of the Boink command list. The
   rocco-engine platform does not read these words.
