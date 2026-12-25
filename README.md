@@ -41,6 +41,7 @@ that uses `rb-input` must name the same `core` (`.tmp/roc-boink/packages/core/ma
 | `rb-phys-conformance` | the suite that a backend of `rb-phys` passes to be a drop-in: scripted scenes (the same bits for `Inline`, `Port` and `Auto`; `GpuBack` within named tolerances, with its known difference pinned), latency through a fake host and admission; tests only |
 | `rb-particles` | cosmetic particle populations on `rb-gpu`: a ring of slots, gravity, drag, walls, mirrors of gameplay bodies, contacts through the grid of `rb-gpu-prims`, a draw from the stream, and the same graph on the CPU executor |
 | `rb-cull` | frustum culling and distance LOD of instances on `rb-gpu`: one index list per LOD (compaction of `rb-gpu-prims`) and the arguments of an indirect indexed draw per LOD, so the CPU does not read the count; the same graph on the CPU executor; no occlusion test |
+| `rb-cloth` | a grid of cloth up to 128 by 128 vertices on `rb-gpu`: XPBD stretch, shear and bend constraints, pins, gravity, damping, wind, sphere, capsule and box colliders (also from bodies of a world), a ground plane, normals, and the same graph on the CPU executor; no draw yet |
 | `rb-author` | Not built yet. Planned: optional roc-boink plugin for levels and scripts (build time only) |
 | `rb-lint` | Not built yet. Planned: optional build-time checks of systems |
 
