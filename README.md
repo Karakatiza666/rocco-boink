@@ -53,6 +53,7 @@ it). `examples/sparks` shows `rb-particles`; `examples/fluid` shows `rb-fluid` (
 `examples/prophunt` is a prop hunt with local play, lockstep peers, a server and a client, and
 an effects world on the GPU. `examples/solid` shows the 3D meshes of `Solid`; `examples/cloth` shows a curtain of `rb-cloth`.
 `examples/crowd` shows `rb-crowd`: two crowds that cross a maze.
+`examples/rays` casts rays through a linear BVH (`Lbvh`) on the GPU.
 
 ## Use
 
@@ -66,7 +67,7 @@ The install steps are filled in by the release.
 | `package` | a matrix with one entry per package (the list is made from the folders): `roc check`, `roc test` on the Roc nightly in `.roc-version`, and `python3 -I tests/mutants.py <package>` (each edit listed in `tests/mutants/<package>.py` must fail a test of its package) |
 | `repo` | one pin of Roc in every header; `scripts/package-toml.py`; `python3 -I tests/p5/run.py` (a user package cannot call the engine methods of `Pen`); `tests/determinism/run.sh x64 wasm32`. `tests/encoder` (the words of `Draw` records equal the words of core `Encoder`) is an entry of `package` |
 | `gpu-twin` | `tests/gpu/run.sh`: each WGSL kernel of a case gives the buffers of its Roc twin |
-| `web` | a matrix with one entry per browser check, on a web host built from the pinned roc-boink checkout: `b0` (the pass criteria of `examples/rocks`), `prophunt`, `solid` (the depth test of `examples/solid`), `phys`, `pile`, `sparks`, `fluid`, `smoke`, `cloth`, `crowd` |
+| `web` | a matrix with one entry per browser check, on a web host built from the pinned roc-boink checkout: `b0` (the pass criteria of `examples/rocks`), `prophunt`, `solid` (the depth test of `examples/solid`), `phys`, `pile`, `sparks`, `fluid`, `smoke`, `cloth`, `crowd`, `rays` |
 | `naga` | `naga` on every committed `.wgsl` file |
 
 Run `scripts/fetch-roc-boink.sh` before the checks on your machine. For the browser checks and

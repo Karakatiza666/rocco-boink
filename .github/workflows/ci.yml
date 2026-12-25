@@ -26,7 +26,7 @@ jobs:
         id: list
         run: |
           set -euo pipefail
-          dirs=$(ls */main.roc examples/prophunt/hunt/main.roc tests/encoder/main.roc | sed 's#/main.roc##')
+          dirs=$(ls */main.roc examples/prophunt/hunt/main.roc examples/rays/field/main.roc tests/encoder/main.roc | sed 's#/main.roc##')
           for m in tests/mutants/*.py; do
             tr / - <<< "$dirs" | grep -qxF "$(basename "$m" .py)" || { echo "$m has no package in the matrix" >&2; exit 1; }
           done
@@ -70,7 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           pin=$(cat .roc-version)
-          for f in */main.roc examples/prophunt/hunt/main.roc tests/encoder/main.roc tests/gpu/main.roc tests/determinism/platform/main.roc tests/determinism/app.roc; do
+          for f in */main.roc examples/prophunt/hunt/main.roc examples/rays/field/main.roc tests/encoder/main.roc tests/gpu/main.roc tests/determinism/platform/main.roc tests/determinism/app.roc; do
             grep -qF "roc: \"$pin\"" "$f" || { echo "$f does not pin $pin" >&2; exit 1; }
           done
       - name: Fetch roc-boink at its pin
@@ -123,6 +123,7 @@ jobs:
           - { check: smoke, args: "300" }
           - { check: cloth, args: "600" }
           - { check: crowd, args: "450" }
+          - { check: rays, args: "600" }
     steps:
       - uses: actions/checkout@v4
       - name: Fetch roc-boink at its pin
