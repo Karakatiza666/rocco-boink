@@ -156,6 +156,10 @@ room = |s| {
 	s3
 }
 
+# A handle that no body has.
+none : Phys.Body
+none = Phys.Body.make(0, 0xFFFFFFFF)
+
 # Where ball `n` drops.
 drop_x : U64 -> F32
 drop_x = |n| (n * 7 % 17).to_f32() / 2 - 4
@@ -168,18 +172,16 @@ new_ball = |s, n| {
 
 # The script of one gameplay world in step `tick`: the room, a new ball every `ball_every`
 # steps in place of the oldest, and a kick now and then. Both worlds run it.
+# A step with no kick or no oldest ball drives and removes `none`, which does nothing: an
+# `if` that gives `s` or `s.remove(..)` copied the body table of the world.
 script : Sim(b), U64, U64, List(Phys.Body) -> (Sim(b), Phys.Body)
 script = |s, tick, spawned, handles| {
 	s1 = if (tick == 1) room(s) else s
-	s2 =
-		if tick % 90 == 45 {
-			s1.drive(handles.get((spawned + 3) % ball_cap) ?? Phys.Body.make(0, 0), Kick({ ix: 1.0, iy: 6.0, iz: 0.0 }))
-		} else {
-			s1
-		}
+	kicked = if (tick % 90 == 45) handles.get((spawned + 3) % ball_cap) ?? none else none
+	s2 = s1.drive(kicked, Kick({ ix: 1.0, iy: 6.0, iz: 0.0 }))
 	if tick % ball_every == 1 {
-		s3 = if (spawned >= ball_cap) s2.remove(handles.get(spawned % ball_cap) ?? Phys.Body.make(0, 0)) else s2
-		new_ball(s3, spawned)
+		oldest = if (spawned >= ball_cap) handles.get(spawned % ball_cap) ?? none else none
+		new_ball(s2.remove(oldest), spawned)
 	} else {
 		(s2, Phys.Body.make(0, 0))
 	}

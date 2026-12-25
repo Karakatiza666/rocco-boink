@@ -155,30 +155,13 @@ Game :: [].{
 		acc = acc_ns + gap
 		(n, rest) = if (step_ns == 0) (0, 0) else ((acc // step_ns).min(max_steps), acc % step_ns)
 		dt = step_ns.to_f32() / 1000000000
-		var $w = user
-		var $s = extra
-		var $k = 0.U64
-		var $on = True
-		while $on and $k < n {
-			(w1, s1, go) = (hooks.ready)($w, $s)
-			if go {
-				(w2, s2) = fixed_step(spec, w1, s1, { dt, tick: done + $k + 1, input: if ($k == 0) first else input.later }, hooks)
-				$w = w2
-				$s = s2
-				$k = $k + 1
-			} else {
-				$w = w1
-				$s = s1
-				$on = False
-			}
-		}
-		ran = $k
+		(w_end, s_end, ran) = steps_from(spec, user, extra, hooks, { dt, done, n, first, later: input.later }, 0)
 		owed = rest + (n - ran) * step_ns
-		(counts2, store_bits) = count_bits(spec.stores, $w, counts)
-		(huds2, hud_bits) = hud_bits_of(spec.huds, $w, huds, spec.stores.len())
+		(counts2, store_bits) = count_bits(spec.stores, w_end, counts)
+		(huds2, hud_bits) = hud_bits_of(spec.huds, w_end, huds, spec.stores.len())
 		(
 			{
-				user: $w,
+				user: w_end,
 				engine: {
 					carry: if (ran == 0) Held(first) else Empty,
 					step_ns,
@@ -193,7 +176,7 @@ Game :: [].{
 					changed: if (ran == 0) 0 else store_bits.bitwise_or(hud_bits),
 				},
 			},
-			$s,
+			s_end,
 		)
 	}
 
@@ -223,6 +206,22 @@ always = |w, s| (w, s, True)
 
 nothing : w, s, Game.Ctx(i) -> (w, s)
 nothing = |w, s, _| (w, s)
+
+# The owed steps from step k on, as recursion: a `while` loop over `var $w` here copied each list
+# of `w` that a step writes, in every step.
+steps_from : Game.Spec(w, i), w, s, Game.Hooks(w, i, s), { dt : F32, done : U64, n : U64, first : i, later : i }, U64 -> (w, s, U64)
+steps_from = |spec, w, s, hooks, at, k|
+	if k >= at.n {
+		(w, s, k)
+	} else {
+		(w1, s1, go) = (hooks.ready)(w, s)
+		if go {
+			(w2, s2) = fixed_step(spec, w1, s1, { dt: at.dt, tick: at.done + k + 1, input: if (k == 0) at.first else at.later }, hooks)
+			steps_from(spec, w2, s2, hooks, at, k + 1)
+		} else {
+			(w1, s1, k)
+		}
+	}
 
 fixed_step : Game.Spec(w, i), w, s, Game.Ctx(i), Game.Hooks(w, i, s) -> (w, s)
 fixed_step = |spec, user, extra, ctx, hooks| {

@@ -37,7 +37,11 @@ CpuWorld :: {
 	asks : List({ id : U32, ask : Phys.Ask }),
 	kept : List({ step : U64, batch : List(U8) }),
 	past : List({ step : U64, bodies : List(CpuWorld.Past) }),
+	kicks : List(CpuWorld.Kick),
 }.{
+
+	## A `Kick` drive of a batch, applied after its other records.
+	Kick : { slot : U32, gen : U32, drive : Phys.Drive }
 
 	## One body slot. `kind`: 0 static, 1 kinematic, 2 dynamic, 3 character (as on the wire).
 	## `act`: the body moves in this step (set before the contacts). The fields from `force`
@@ -160,6 +164,7 @@ CpuWorld :: {
 		asks: List.with_capacity(64),
 		kept: [],
 		past: [],
+		kicks: List.with_capacity(64),
 	}
 
 	## The last step that ran.
@@ -193,23 +198,23 @@ CpuWorld :: {
 				var $k = n + 1
 				var $more = True
 				while $more and $k < upto {
-					{ setup, meshes, step, bodies, order, solv, contacts, scratch, touch, fresh, asks, kept, past } = $w
+					{ setup, meshes, step, bodies, order, solv, contacts, scratch, touch, fresh, asks, kept, past, kicks } = $w
 					rows = kept.len()
 					row = if (rows == 0) 0 else $k % rows
 					match kept.replace(row, { step: 0, batch: [] }) {
 						Ok({ list, prev }) =>
 							if prev.step == $k {
-								w2 = { setup, meshes, step, bodies, order, solv, contacts, scratch, touch, fresh, asks, kept: list, past }
+								w2 = { setup, meshes, step, bodies, order, solv, contacts, scratch, touch, fresh, asks, kept: list, past, kicks }
 								(w3, o3) = CpuWorld.once(w2, prev.batch, $k, epoch, True, $out)
 								$w = w3
 								$out = o3
 								$k = $k + 1
 							} else {
-								$w = { setup, meshes, step, bodies, order, solv, contacts, scratch, touch, fresh, asks, kept: list.set(row, prev) ?? [], past }
+								$w = { setup, meshes, step, bodies, order, solv, contacts, scratch, touch, fresh, asks, kept: list.set(row, prev) ?? [], past, kicks }
 								$more = False
 							}
 						Err(_) => {
-							$w = { setup, meshes, step, bodies, order, solv, contacts, scratch, touch, fresh, asks, kept, past }
+							$w = { setup, meshes, step, bodies, order, solv, contacts, scratch, touch, fresh, asks, kept, past, kicks }
 							$more = False
 						}
 					}
@@ -222,9 +227,9 @@ CpuWorld :: {
 	## sleep; then the result. `replay`: a step that runs again (no snapshot is written).
 	once : CpuWorld, List(U8), U64, U32, Bool, Wire.Writer -> (CpuWorld, Wire.Writer)
 	once = |world, batch, n, epoch, replay, out| {
-		{ setup: setup0, meshes, step: _, bodies: bodies0, order: order0, solv: solv0, contacts: contacts0, scratch: scratch0, touch, fresh: fresh0, asks: asks0, kept: kept0, past: past0 } = world
-		read = read_batch({ setup: setup0, bodies: bodies0, order: order0, solv: solv0, kept: kept0, past: past0, asks: asks0.clear(), meshes }, batch, replay)
-		{ setup, bodies: bodies1, order: order1, solv: solv1, kept: kept1, past: past1, asks, ticket } = read
+		{ setup: setup0, meshes, step: _, bodies: bodies0, order: order0, solv: solv0, contacts: contacts0, scratch: scratch0, touch, fresh: fresh0, asks: asks0, kept: kept0, past: past0, kicks: kicks0 } = world
+		read = read_batch({ setup: setup0, bodies: bodies0, order: order0, solv: solv0, kept: kept0, past: past0, asks: asks0.clear(), kicks: kicks0.clear(), meshes }, batch, replay)
+		{ setup, bodies: bodies1, order: order1, solv: solv1, kept: kept1, past: past1, asks, kicks, ticket } = read
 		dt = setup.step_ns.to_f32() / 1000000000.0
 		lock = setup.dims == D2
 		(bodies2, scratch1) = characters(bodies1, scratch0, meshes, setup.gravity, dt, lock)
@@ -244,7 +249,7 @@ CpuWorld :: {
 		o3 = write_answers(o2, asks, bodies6, past1, meshes)
 		kept2 = keep_batch(kept1, n, batch)
 		past2 = keep_poses(past1, n, bodies6)
-		world2 = { setup, meshes, step: n, bodies: bodies6, order: order3, solv: solv2, contacts: contacts2, scratch: scratch2, touch: fresh3, fresh: touch, asks, kept: kept2, past: past2 }
+		world2 = { setup, meshes, step: n, bodies: bodies6, order: order3, solv: solv2, contacts: contacts2, scratch: scratch2, touch: fresh3, fresh: touch, asks, kept: kept2, past: past2, kicks }
 		if ticket != 0 and !replay {
 			snap = CpuWorld.snapshot(world2)
 			(world2, o3.snapshot(ticket, snap).end())
@@ -296,7 +301,7 @@ CpuWorld :: {
 	restore : CpuWorld, List(U8) -> Try(CpuWorld, [BadSnapshot])
 	restore = |w, data| {
 		s = Snapshot.decode(data)?
-		{ setup, meshes, step: _, bodies: _, order, solv, contacts, scratch, touch: _, fresh, asks, kept, past } = w
+		{ setup, meshes, step: _, bodies: _, order, solv, contacts, scratch, touch: _, fresh, asks, kept, past, kicks } = w
 		var $bodies = List.repeat(vacant, setup.capacity.to_u64())
 		for sb in s.bodies {
 			kind = match sb.kind {
@@ -338,7 +343,7 @@ CpuWorld :: {
 			}
 			Err(_) => {}
 		}
-		Ok({ setup, meshes, step: s.step, bodies: $bodies, order, solv, contacts, scratch, touch: $touch, fresh, asks, kept, past })
+		Ok({ setup, meshes, step: s.step, bodies: $bodies, order, solv, contacts, scratch, touch: $touch, fresh, asks, kept, past, kicks })
 	}
 }
 
@@ -553,13 +558,14 @@ Read : {
 	kept : List({ step : U64, batch : List(U8) }),
 	past : List({ step : U64, bodies : List(CpuWorld.Past) }),
 	asks : List({ id : U32, ask : Phys.Ask }),
+	kicks : List(CpuWorld.Kick),
 	meshes : Mesh.Table,
 }
 
 ## Apply the records of a batch. `Setup` sizes the tables (a second one keeps the bodies).
-read_batch : Read, List(U8), Bool -> { setup : Wire.Setup, bodies : List(CpuWorld.Slot), order : List(CpuWorld.Entry), solv : List(CpuWorld.Solv), kept : List({ step : U64, batch : List(U8) }), past : List({ step : U64, bodies : List(CpuWorld.Past) }), asks : List({ id : U32, ask : Phys.Ask }), ticket : U32 }
+read_batch : Read, List(U8), Bool -> { setup : Wire.Setup, bodies : List(CpuWorld.Slot), order : List(CpuWorld.Entry), solv : List(CpuWorld.Solv), kept : List({ step : U64, batch : List(U8) }), past : List({ step : U64, bodies : List(CpuWorld.Past) }), asks : List({ id : U32, ask : Phys.Ask }), kicks : List(CpuWorld.Kick), ticket : U32 }
 read_batch = |r, batch, replay| {
-	{ setup: setup0, bodies: bodies0, order: order0, solv: solv0, kept: kept0, past: past0, asks: asks0, meshes } = r
+	{ setup: setup0, bodies: bodies0, order: order0, solv: solv0, kept: kept0, past: past0, asks: asks0, kicks: kicks0, meshes } = r
 	var $setup = setup0
 	var $bodies = bodies0
 	var $order = order0
@@ -568,8 +574,9 @@ read_batch = |r, batch, replay| {
 	var $past = past0
 	var $asks = asks0
 	var $ticket = 0.U32
-	# Kicks come after the other records, so a `Place` of the same step does not stop them.
-	var $kicks = []
+	# Kicks come after the other records, so a `Place` of the same step does not stop them. The
+	# list of the world keeps its room from step to step.
+	var $kicks = kicks0
 	var $at = Wire.first_record
 	var $more = True
 	while $more {
@@ -641,7 +648,7 @@ read_batch = |r, batch, replay| {
 			$bodies = drive($bodies, d.slot.to_u64(), b, d.drive, meshes)
 		}
 	}
-	{ setup: $setup, bodies: $bodies, order: $order, solv: $solv, kept: $kept, past: $past, asks: $asks, ticket: $ticket }
+	{ setup: $setup, bodies: $bodies, order: $order, solv: $solv, kept: $kept, past: $past, asks: $asks, kicks: $kicks, ticket: $ticket }
 }
 
 ## One drive on a live body. A dynamic body wakes.

@@ -4,7 +4,9 @@
 // Checks: the gameplay world in a real Web Worker and the world on the main thread read the
 // same view, hash, events and poses in every step; no result is lost; the mirrors and the
 // cosmetic world run; a turn posts at most once for each step, and a turn with a render pass
-// is a vsync turn; no page error. Logged: the steps, the holds and the allocations per turn.
+// is a vsync turn; at most 2 allocations a turn (the model box and the reports list of the check
+// host) and the command list keeps its place; no page error. Logged: the steps, the holds and
+// the allocations per turn.
 // Exit 1 on a failed check.
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
@@ -127,6 +129,8 @@ check(after.contacts > before.contacts, `gameplay contacts (${after.contacts})`)
 check(after.sparks > 0, `cosmetic events (${after.sparks})`);
 check(after.balls === 40 && after.mirrors > 0, `40 balls, with mirrors (${after.balls}, ${after.mirrors})`);
 check(c.list.every((t) => t.posts <= 4), 'at most one post a step in a turn');
+check(c.list.every((t) => t.allocs >= 0 && t.allocs <= 2), `at most 2 allocations a turn: the model box and the reports list of the check host (${JSON.stringify(counts(c.list.map((t) => t.allocs)).slice(0, 4))})`);
+check(stats.moved === 0 && stats.shared === 0 && c.places.length === 1, `the command list keeps its pointer and capacity (moved ${stats.moved}, shared ${stats.shared}, places ${c.places.length})`);
 check(workers > 0, `a Web Worker ran (${workers})`);
 check(errors.length === 0, `no page error (${errors.slice(0, 3).join('; ')})`);
 
