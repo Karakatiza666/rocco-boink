@@ -43,6 +43,7 @@ that uses `rb-input` must name the same `core` (`.tmp/roc-boink/packages/core/ma
 | `rb-cull` | frustum culling and distance LOD of instances on `rb-gpu`: one index list per LOD (compaction of `rb-gpu-prims`) and the arguments of an indirect indexed draw per LOD, so the CPU does not read the count; the same graph on the CPU executor; no occlusion test |
 | `rb-cloth` | a grid of cloth up to 128 by 128 vertices on `rb-gpu`: XPBD stretch, shear and bend constraints, pins, gravity, damping, wind, sphere, capsule and box colliders (also from bodies of a world), a ground plane, normals, and the same graph on the CPU executor; no draw yet |
 | `rb-crowd` | crowds on a 2D grid: flow fields to 1 to 4 goal sets (integer distance relaxation and a direction per cell) with a settle count, on `rb-gpu`, and the same graph on the CPU executor; steering of agents is not built yet |
+| `rb-fluid` | particle fluids on `rb-gpu` (`Sph`: density, pressure and viscosity of smoothed particle hydrodynamics through the grid of `rb-gpu-prims`): a ring of slots with block emitters, a box of walls, mirrors of gameplay spheres and boxes as colliders, a 3D or a flat fluid, and the same graph on the CPU executor; no draw yet |
 | `rb-author` | Not built yet. Planned: optional roc-boink plugin for levels and scripts (build time only) |
 | `rb-lint` | Not built yet. Planned: optional build-time checks of systems |
 
