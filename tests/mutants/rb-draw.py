@@ -89,8 +89,8 @@ MUTANTS = [
     ("begin forgets keep", "Draw.roc", "first: 0, mute: False, over }", "first: 0, mute: False, over: Bool.False }"),
     ("the extra records are not written", "Solid.roc", "while $j < extra.len() {", "while Bool.False {"),
     ("begin keeps the extra of the last frame", "Solid.roc", "block: words, ranges, extra: extra.clear() }", "block: words, ranges, extra }"),
-    ("a stream takes no record", "Solid.roc", "first: first + 1, mute, draws, block, ranges, extra: drawn }\n\t\t} else {\n\t\t\t{ pen, scene, ready: on, first, mute, draws, block, ranges, extra }\n\t\t}\n\t}\n\n\t## One mesh of", "first, mute, draws, block, ranges, extra: drawn }\n\t\t} else {\n\t\t\t{ pen, scene, ready: on, first, mute, draws, block, ranges, extra }\n\t\t}\n\t}\n\n\t## One mesh of"),
-    ("an empty stream draws", "Solid.roc", "if on and !mute and d.count > 0 {\n\t\t\tkey = Key.make({})\n\t\t\tstill = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }\n\t\t\twrote = instance(pen.open_write(key, scene.instances, 48 * first.to_u64()), key, d.look", "if on and !mute {\n\t\t\tkey = Key.make({})\n\t\t\tstill = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }\n\t\t\twrote = instance(pen.open_write(key, scene.instances, 48 * first.to_u64()), key, d.look"),
+    ("a stream takes no record", "Solid.roc", "{ pen: wrote, scene, ready: on, first: first + 1, mute, draws, block, ranges, extra: drawn }\n\t} else {", "{ pen: wrote, scene, ready: on, first, mute, draws, block, ranges, extra: drawn }\n\t} else {"),
+    ("an empty stream draws", "Solid.roc", "if on and !mute and d.count > 0 {\n\t\tkey = Key.make({})\n\t\t# A stream", "if on and !mute {\n\t\tkey = Key.make({})\n\t\t# A stream"),
     ("the stream buffer offset is dropped", "Solid.roc", "1, d.buffer, d.offset)", "1, d.buffer, 0)"),
     ("the stream instances are the look record", "Solid.roc", "d.count, ranges.get(2 * m.to_u64()) ?? 0)", "1, ranges.get(2 * m.to_u64()) ?? 0)"),
     ("the stream look record is at 0", "Solid.roc", "1, d.buffer, d.offset), 2, scene.instances, 48 * first.to_u64())", "1, d.buffer, d.offset), 2, scene.instances, 0)"),
@@ -118,4 +118,7 @@ MUTANTS = [
     ("the field pass keeps the target", "Field.roc", ".u32(s.target.to_u32_wrap())\n\t\t\t.u32(0)", ".u32(s.target.to_u32_wrap())\n\t\t\t.u32(1)"),
     ("the field draws 6 vertices", "Field.roc", ".u32(3)\n\t\t\t.u32(1)", ".u32(6)\n\t\t\t.u32(1)"),
     ("the field alpha blends", "Field.roc", "format, blend: Replace }]", "format, blend: Alpha }]"),
+    ("stream_below loses its limit", "Solid.roc", "still = { x: F32.from_bits(below), y: 0,", "still = { x: 0, y: 0,"),
+    ("stream_shape_below keeps the plain entry", "Solid.roc", "{ ..base, vertex: \"vertex_below\", buffers }", "{ ..base, buffers }"),
+    ("stream_shape_below reads the group at byte 0", "Solid.roc", "format: U32, offset: group }", "format: U32, offset: 0 }"),
 ]

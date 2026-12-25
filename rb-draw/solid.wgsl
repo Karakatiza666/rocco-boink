@@ -2,6 +2,7 @@
 // Vertex buffer 0 (per vertex, 24 bytes): the position and the normal of the built-in mesh.
 // Vertex buffer 1 (per instance, 48 bytes): the position, the colour (r in the low byte), the
 // rotation quaternion, the scale and the kind (0: scale the mesh, 1: capsule).
+// `vertex_below` is `vertex` with no mesh for an instance whose `group` is at or above `below`.
 // `vertex_list` reads the instances from storage through a list (slot + 1 words), for an
 // indirect draw. `vertex_line` and `fragment_line` draw debug lines.
 // A capsule mesh has radius 1 and its hemispheres centred at y = -1 and y = 1, so every vertex
@@ -39,6 +40,26 @@ fn vertex(
   @location(6) kind : u32,
 ) -> Out {
   return place(position, normal, at, colour, rotation, scale, kind);
+}
+
+@vertex
+fn vertex_below(
+  @location(0) position : vec3<f32>,
+  @location(1) normal : vec3<f32>,
+  @location(2) at : vec3<f32>,
+  @location(3) colour : vec4<f32>,
+  @location(4) rotation : vec4<f32>,
+  @location(5) scale : vec3<f32>,
+  @location(6) kind : u32,
+  @location(7) group : u32,
+  @location(8) below : u32,
+) -> Out {
+  var out = place(position, normal, at, colour, rotation, scale, kind);
+  // All corners at one point: no triangle is drawn.
+  if (group >= below) {
+    out.position = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+  }
+  return out;
 }
 
 // The 48 bytes of one instance, as in the instance buffer (the colour: r in the low byte).

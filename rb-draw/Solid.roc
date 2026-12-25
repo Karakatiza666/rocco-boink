@@ -27,6 +27,7 @@ import "solid.wgsl" as wgsl : Str
 ## | --- | --- | --- | --- |
 ## | `batch`, `from_buffer` | entities, or instances in the 48-byte layout | `shape` (`Scene.pipeline`) | `Scene.group` |
 ## | `stream` | one mesh per record of a GPU stream (positions, and rotations if the layout has them), one look | `stream_shape` | `Scene.group` |
+## | `stream_below` | as `stream`, but no mesh for a record whose `U32` word is at or above a limit (the dead agents of `rb-crowd`) | `stream_shape_below` | `Scene.group` |
 ## | `mesh_stream` | one mesh whose positions and normals a kernel writes (cloth), with a fixed index buffer, two-sided | `mesh_shape` | `Scene.group` |
 ## | `indirect` | the instances of a storage buffer that a list names, with the arguments of a buffer (`rb-cull`) | `list_shape` | camera, list, instances |
 ## | `line` | one segment, depth tested | `line_shape` | `Scene.group` |
@@ -95,7 +96,7 @@ Solid :: { pen : Pen, scene : Solid.Scene, ready : Bool, first : U32, mute : Boo
 	## of its three floats.
 	MeshLayout : { position : { stride : U32, offset : U32 }, normal : { stride : U32, offset : U32 } }
 
-	## The WGSL module, entries `vertex`, `vertex_list`, `vertex_line`, `fragment` and
+	## The WGSL module, entries `vertex`, `vertex_below`, `vertex_list`, `vertex_line`, `fragment` and
 	## `fragment_line`.
 	source : Str
 	source = wgsl
@@ -166,6 +167,24 @@ Solid :: { pen : Pen, scene : Solid.Scene, ready : Bool, first : U32, mute : Boo
 		}
 		buffers = [mesh, { stride: layout.stride, step: PerInstance, attributes: moving }, { stride: 0, step: PerInstance, attributes: fixed }]
 		{ ..base, buffers }
+	}
+
+	## The pipeline of `stream_below`: that of `stream_shape`, and each record has a `U32` at
+	## byte `group` that the draw compares with its limit.
+	stream_shape_below : [Screen, Rgba8, Rgba16Float], Solid.Layout, U32 -> Solid.Shape
+	stream_shape_below = |format, layout, group| {
+		base = Solid.stream_shape(format, layout)
+		buffers = base.buffers.map_with_index(
+			|b, i|
+				if i == 1 {
+					{ ..b, attributes: b.attributes.append({ location: 7, format: U32, offset: group }) }
+				} else if i == 2 {
+					{ ..b, attributes: b.attributes.append({ location: 8, format: U32, offset: 0 }) }
+				} else {
+					b
+				},
+		)
+		{ ..base, vertex: "vertex_below", buffers }
 	}
 
 	## The pipeline of `mesh_stream` for buffers of `layout`. It culls no face, and a back face
@@ -362,21 +381,12 @@ Solid :: { pen : Pen, scene : Solid.Scene, ready : Bool, first : U32, mute : Boo
 	## position and rotation of the record. `pipeline` is `stream_shape` of its layout. A count of
 	## 0 draws nothing.
 	stream : Solid, { pipeline : U64, buffer : U64, offset : U64, count : U32, look : Solid.Look } -> Solid
-	stream = |solid, d| {
-		{ pen, scene, ready: on, first, mute, draws, block, ranges, extra } = solid
-		if on and !mute and d.count > 0 {
-			key = Key.make({})
-			still = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }
-			wrote = instance(pen.open_write(key, scene.instances, 48 * first.to_u64()), key, d.look, still).close_write(key)
-			m = mesh_index(d.look.mesh)
-			bound = set_group(set_pipeline(extra, d.pipeline), scene.group)
-			slots = set_vertices(set_vertices(set_vertices(bound, 0, scene.vertices, 0), 1, d.buffer, d.offset), 2, scene.instances, 48 * first.to_u64())
-			drawn = draw_indexed(set_indices(slots, scene.indices, 16), ranges.get(2 * m.to_u64() + 1) ?? 0, d.count, ranges.get(2 * m.to_u64()) ?? 0)
-			{ pen: wrote, scene, ready: on, first: first + 1, mute, draws, block, ranges, extra: drawn }
-		} else {
-			{ pen, scene, ready: on, first, mute, draws, block, ranges, extra }
-		}
-	}
+	stream = |solid, d| stream_of(solid, d, 0)
+
+	## As `stream`, but a record whose `U32` word (at the byte that `stream_shape_below` names)
+	## is at or above `below` draws nothing. `pipeline` is `stream_shape_below` of its layout.
+	stream_below : Solid, { pipeline : U64, buffer : U64, offset : U64, count : U32, look : Solid.Look }, U32 -> Solid
+	stream_below = |solid, d, below| stream_of(solid, d, below)
 
 	## One mesh of `count` indices whose positions and normals are in the buffers of
 	## `positions` and `normals` (`Vertex` usage), with the fixed index buffer `indices` (`Index`
@@ -557,6 +567,25 @@ Solid :: { pen : Pen, scene : Solid.Scene, ready : Bool, first : U32, mute : Boo
 }
 
 # ------------------------------------------------------------ frame
+
+# `stream` and `stream_below`.
+stream_of : Solid, { pipeline : U64, buffer : U64, offset : U64, count : U32, look : Solid.Look }, U32 -> Solid
+stream_of = |solid, d, below| {
+	{ pen, scene, ready: on, first, mute, draws, block, ranges, extra } = solid
+	if on and !mute and d.count > 0 {
+		key = Key.make({})
+		# A stream reads no position from its record of the instance buffer: word 0 holds `below`.
+		still = { x: F32.from_bits(below), y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }
+		wrote = instance(pen.open_write(key, scene.instances, 48 * first.to_u64()), key, d.look, still).close_write(key)
+		m = mesh_index(d.look.mesh)
+		bound = set_group(set_pipeline(extra, d.pipeline), scene.group)
+		slots = set_vertices(set_vertices(set_vertices(bound, 0, scene.vertices, 0), 1, d.buffer, d.offset), 2, scene.instances, 48 * first.to_u64())
+		drawn = draw_indexed(set_indices(slots, scene.indices, 16), ranges.get(2 * m.to_u64() + 1) ?? 0, d.count, ranges.get(2 * m.to_u64()) ?? 0)
+		{ pen: wrote, scene, ready: on, first: first + 1, mute, draws, block, ranges, extra: drawn }
+	} else {
+		{ pen, scene, ready: on, first, mute, draws, block, ranges, extra }
+	}
+}
 
 # A mesh index that no mesh has: the lead mesh of a batch before its first entity.
 no_mesh : U32
@@ -911,6 +940,22 @@ expect Solid.source.contains("fn vertex(") and Solid.source.contains("fn fragmen
 expect {
 	s = Solid.shape(Screen)
 	s.depth == Depth({ compare: Less, write: True }) and s.cull == Back and s.buffers.map(|b| b.stride) == [24, 48] and s.groups.map(|g| g.len()) == [1]
+}
+
+expect {
+	layout = { stride: 24, position: Xy(0), rotation: NoRotation }
+	s = Solid.stream_shape_below(Screen, layout, 16)
+	s.vertex == "vertex_below" and s.buffers.map(|b| b.attributes.map(|a| (a.location, a.offset))) == [[(0, 0), (1, 12)], [(2, 0), (7, 16)], [(3, 12), (5, 32), (6, 44), (4, 16), (8, 0)]]
+}
+
+# The record of `stream_below` in the instance buffer starts with the limit.
+expect {
+	look = { mesh: Sphere, colour: 1, sx: 1, sy: 1, sz: 1 }
+	d = { pipeline: 5, buffer: 6, offset: 0, count: 3, look }
+	begun = Solid.new(1024).ready(test_scene).begin(cam, { width: 8, height: 4 }, Solid.sun)
+	below = words_of(begun.stream_below(d, 2).finish().commands())
+	plain = words_of(begun.stream(d).finish().commands())
+	below.len() == plain.len() and below.map_with_index(|w, i| if (w == (plain.get(i) ?? 0)) 0 else w).keep_if(|w| w != 0) == [2]
 }
 
 expect Solid.instance_bytes([10, 6]) == 768

@@ -122,6 +122,7 @@ jobs:
           - { check: fluid, args: "300" }
           - { check: smoke, args: "300" }
           - { check: cloth, args: "600" }
+          - { check: crowd, args: "450" }
     steps:
       - uses: actions/checkout@v4
       - name: Fetch roc-boink at its pin
