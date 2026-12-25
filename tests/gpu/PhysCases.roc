@@ -7,7 +7,8 @@ import physgpu.GpuBack
 import Rec
 
 ## The cases of rb-phys-gpu: two 2D and two 3D piles with rays, overlaps and a kinematic pusher,
-## every 2D scene of rb-phys-conformance, and its two 3D scenes with a kinematic body that moves.
+## every 2D scene of rb-phys-conformance, and its 3D scenes with a kinematic body that moves, a
+## cube on slopes (static and sliding friction) and a flat landing (Move3).
 PhysCases :: [].{}
 
 # The drives and asks of one step, on a world after `gate`.
@@ -143,5 +144,7 @@ expect {
 	}
 	dbg scene3(Crate3)
 	dbg scene3(Carry3)
+	dbg scene3(Slope3)
+	dbg scene3(Move3)
 	Bool.True
 }

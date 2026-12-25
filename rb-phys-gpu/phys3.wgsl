@@ -639,7 +639,8 @@ fn depth_of(ba : Body, sa : Shape, bb : Body, sb : Shape) -> f32 {
 
 // ------------------------------------------------------------------ passes
 
-// Pass 1: drives and Place; the pose at the start of the step; the drives are cleared.
+// Pass 1: drives and Place; the pose at the start of the step; the drives are cleared, but a
+// kinematic body keeps its pose at the end of the step (its place) in its drive for `finish`.
 @compute @workgroup_size(64)
 fn drive(@builtin(global_invocation_id) gid : vec3<u32>) {
 	let i = gid.x;
@@ -667,8 +668,9 @@ fn drive(@builtin(global_invocation_id) gid : vec3<u32>) {
 		}
 		out = Body(x, q, zero, zero, zero, zero);
 	} else if (s.kind == 2u) {
+		// The body starts the step at its pose and moves to the place in the substeps.
 		if (place) {
-			out = Body(px, pq, div3(px - b.x, dt), spin(pq, b.q, dt), zero, zero);
+			out = Body(b.x, b.q, div3(px - b.x, dt), spin(pq, b.q, dt), zero, zero);
 		} else {
 			out = Body(b.x, b.q, zero, zero, zero, zero);
 		}
@@ -700,7 +702,23 @@ fn drive(@builtin(global_invocation_id) gid : vec3<u32>) {
 		out = Body(x, q, v, w0, zero, zero);
 	}
 	next[i] = rec_of(out);
-	drives[i] = Drive(0u, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+	var kept = Drive(0u, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+	if (s.kind == 2u) {
+		var tx = b.x;
+		var tq = b.q;
+		if (place) {
+			tx = px;
+			tq = pq;
+		}
+		kept.px = tx.x;
+		kept.py = tx.y;
+		kept.pz = tx.z;
+		kept.qx = tq.x;
+		kept.qy = tq.y;
+		kept.qz = tq.z;
+		kept.qw = tq.w;
+	}
+	drives[i] = kept;
 }
 
 // Pass 2: the cell of each body; a dead or large body is in no cell.
@@ -824,6 +842,13 @@ fn predict_body(s : Shape, b : Body) -> Body {
 		let om = b.w * params.ang_keep;
 		let t = om * h;
 		out = Body(b.x + b.d, turn(b.q, t), v, om, v * h, t);
+	} else if (s.kind == 2u) {
+		// A kinematic body moves and turns at its velocities: in the substeps it goes from its
+		// pose at the start of the step to its place.
+		let t = b.w * params.h;
+		out.q = turn(b.q, t);
+		out.d = b.v * params.h;
+		out.t = t;
 	}
 	return out;
 }
@@ -870,7 +895,89 @@ fn mf(at : u32, k : u32) -> f32 {
 	return bitcast<f32>(man[at + k]);
 }
 
-// Pass 5, once per substep: one Jacobi turn of each dynamic body over its contact points.
+// The sweeps of the projected Gauss-Seidel solve of one partner.
+const SWEEPS : u32 = 8u;
+
+// The rows of the solve of one partner (at most 4 normal rows, then 2 friction rows and a twist
+// row): the direction of the push on body a, its turning part on a, and on the partner.
+struct Rows { u : array<vec3<f32>, 7>, aa : array<vec3<f32>, 7>, ab : array<vec3<f32>, 7> }
+
+// The arm of a contact point from the centre of a body (out: the normal from the body to the
+// other). The point of a sphere is always on the normal, so it does not turn away as the sphere
+// rolls; that of a box turns with the box.
+fn arm(s : Shape, q : vec4<f32>, local : vec3<f32>, out : vec3<f32>) -> vec3<f32> {
+	if (s.form == 1u) {
+		return out * s.hx;
+	}
+	return rot(q, local);
+}
+
+// Two tangent directions of a unit normal (t1, t2, n is a right-handed frame).
+fn tangent1(n : vec3<f32>) -> vec3<f32> {
+	var raw = vec3<f32>(0.0, n.z, -n.y);
+	if (abs(n.x) >= 0.57735) {
+		raw = vec3<f32>(n.y, -n.x, 0.0);
+	}
+	return div3(raw, sqrt(dot3(raw, raw)));
+}
+
+// The residual of one row: its target less the matrix row times the multipliers.
+fn residual(kk : ptr<function, array<f32, 49>>, c : ptr<function, array<f32, 7>>, l : ptr<function, array<f32, 7>>, m : u32, row : u32) -> f32 {
+	var r = (*c)[row];
+	for (var q = 0u; q < m; q++) {
+		r = r - (*kk)[row * m + q] * (*l)[q];
+	}
+	return r;
+}
+
+// Projected Gauss-Seidel on the rows of one partner (see `pgs` in Kernels3.roc): k normal rows,
+// two friction rows solved together and held to a disc of radius mu times the sum of the
+// normal multipliers, and a twist row held to that times span.
+fn pgs(kk : ptr<function, array<f32, 49>>, c : ptr<function, array<f32, 7>>, k : u32, mu : f32, span : f32) -> array<f32, 7> {
+	let m = k + 3u;
+	var l : array<f32, 7>;
+	for (var e = 0u; e < 7u; e++) {
+		l[e] = 0.0;
+	}
+	for (var it = 0u; it < SWEEPS; it++) {
+		var sum = 0.0;
+		for (var p = 0u; p < k; p++) {
+			let kpp = (*kk)[p * m + p];
+			if (kpp > 0.0) {
+				l[p] = max(l[p] + residual(kk, c, &l, m, p) / kpp, 0.0);
+			}
+			sum = sum + l[p];
+		}
+		let lim = mu * sum;
+		let r1 = residual(kk, c, &l, m, k);
+		let r2 = residual(kk, c, &l, m, k + 1u);
+		let k11 = (*kk)[k * m + k];
+		let k12 = (*kk)[k * m + k + 1u];
+		let k21 = (*kk)[(k + 1u) * m + k];
+		let k22 = (*kk)[(k + 1u) * m + k + 1u];
+		let det = k11 * k22 - k12 * k21;
+		if (det > 0.0) {
+			let l1 = l[k] + (k22 * r1 - k12 * r2) / det;
+			let l2 = l[k + 1u] + (k11 * r2 - k21 * r1) / det;
+			let len = sqrt(l1 * l1 + l2 * l2);
+			var f = 1.0;
+			if (len > lim) {
+				f = lim / len;
+			}
+			l[k] = l1 * f;
+			l[k + 1u] = l2 * f;
+		}
+		let ktt = (*kk)[(k + 2u) * m + k + 2u];
+		if (ktt > 0.0) {
+			let tw = lim * span;
+			l[k + 2u] = min(max(l[k + 2u] + residual(kk, c, &l, m, k + 2u) / ktt, -tw), tw);
+		}
+	}
+	return l;
+}
+
+// Pass 5, once per substep: one Jacobi turn of each dynamic body. The points of each partner
+// are solved together; the mass of a body is split over its partners.
 @compute @workgroup_size(64)
 fn solve(@builtin(global_invocation_id) gid : vec3<u32>) {
 	let i = gid.x;
@@ -883,62 +990,122 @@ fn solve(@builtin(global_invocation_id) gid : vec3<u32>) {
 		next[i] = cur[i];
 		return;
 	}
-	let na = points_in(i);
+	let na = pairs_in(i);
 	let ia = vec3<f32>(s.ix, s.iy, s.iz);
-	var dx = vec3<f32>(0.0, 0.0, 0.0);
-	var dth = vec3<f32>(0.0, 0.0, 0.0);
-	for (var e = 0u; e < POINTS; e++) {
-		let at = (i * POINTS + e) * ENTRY;
-		let partner = man[at];
-		if (partner == 0u) {
-			break;
-		}
+	let zero = vec3<f32>(0.0, 0.0, 0.0);
+	var dx = zero;
+	var dth = zero;
+	var e = 0u;
+	while (e < POINTS && man[(i * POINTS + e) * ENTRY] != 0u) {
+		let partner = man[(i * POINTS + e) * ENTRY];
 		let j = partner - 1u;
 		let sj = shape[j];
-		if (sj.kind == 0u) {
-			continue;
-		}
 		let bj = body_of(cur[j]);
+		let ib = vec3<f32>(sj.ix, sj.iy, sj.iz);
 		var nb = 1.0;
 		if (sj.kind == 3u) {
-			nb = points_in(j);
+			nb = pairs_in(j);
 		}
-		let la = vec3<f32>(mf(at, 1u), mf(at, 2u), mf(at, 3u));
-		let lb = vec3<f32>(mf(at, 4u), mf(at, 5u), mf(at, 6u));
-		let n = vec3<f32>(mf(at, 7u), mf(at, 8u), mf(at, 9u));
-		let ra = rot(b.q, la);
-		let rb = rot(bj.q, lb);
-		let ma = b.d + cross3(b.t, ra);
-		let mb = bj.d + cross3(bj.t, rb);
-		let pa = (b.x + b.d) + ra;
-		let pb = (bj.x + bj.d) + rb;
-		let pa0 = pa - ma;
-		let pb0 = pb - mb;
-		let d = dot3(pa - pb, n);
-		let d0 = max(dot3(pa0 - pb0, n), 0.0);
-		let c = d - d0 + min(d0, params.push * params.h);
-		let wsum = na * weight(s, b.q, ra, n) + nb * weight(sj, bj.q, rb, n);
-		if (d > 0.0 && c > 0.0 && wsum > 0.0) {
-			let dl = c / wsum;
-			// Friction is against the move of a kinematic body in the substep, so it carries
-			// what stands on it.
-			var carried = mb;
-			if (sj.kind == 2u) {
-				carried = (bj.v + cross3(bj.w, rb)) * params.h;
+		var k = 0u;
+		var n = zero;
+		var ra : array<vec3<f32>, 4>;
+		var rb : array<vec3<f32>, 4>;
+		var c : array<f32, 7>;
+		var deep = false;
+		while (e < POINTS && man[(i * POINTS + e) * ENTRY] == partner) {
+			if (k < 4u) {
+				let at = (i * POINTS + e) * ENTRY;
+				let la = vec3<f32>(mf(at, 1u), mf(at, 2u), mf(at, 3u));
+				let lb = vec3<f32>(mf(at, 4u), mf(at, 5u), mf(at, 6u));
+				n = vec3<f32>(mf(at, 7u), mf(at, 8u), mf(at, 9u));
+				let pra = arm(s, b.q, la, n);
+				let prb = arm(sj, bj.q, lb, -n);
+				// The move of each point in this substep (the turn to first order).
+				let ma = b.d + cross3(b.t, pra);
+				let mb = bj.d + cross3(bj.t, prb);
+				let pa = (b.x + b.d) + pra;
+				let pb = (bj.x + bj.d) + prb;
+				let d = dot3(pa - pb, n);
+				// Depth from before this substep goes out at most at `push`.
+				let d0 = max(dot3((pa - ma) - (pb - mb), n), 0.0);
+				let ck = d - d0 + min(d0, params.push * params.h);
+				ra[k] = pra;
+				rb[k] = prb;
+				c[k] = ck;
+				if (ck > 0.0) {
+					deep = true;
+				}
+				k = k + 1u;
 			}
-			let dp = ma - carried;
-			let dtan = dp - n * dot3(dp, n);
-			let tl = sqrt(dot3(dtan, dtan));
-			var total = n * -dl;
-			if (tl > 0.000000001) {
-				let t = div3(dtan, tl);
-				let wt = na * weight(s, b.q, ra, t) + nb * weight(sj, bj.q, rb, t);
-				let lt = min(tl / wt, params.friction * dl);
-				total = n * -dl + t * -lt;
-			}
-			dx = dx + total * s.inv_mass;
-			dth = dth + inv_world(b.q, ia, cross3(ra, total));
+			e = e + 1u;
 		}
+		if (sj.kind == 0u || !deep) {
+			continue;
+		}
+		// The middle of the points, their mean distance from it, and the tangents.
+		let kf = f32(k);
+		var sa = zero;
+		var sb = zero;
+		for (var p = 0u; p < k; p++) {
+			sa = sa + ra[p];
+			sb = sb + rb[p];
+		}
+		let ca = div3(sa, kf);
+		let cb = div3(sb, kf);
+		var spread = 0.0;
+		for (var p = 0u; p < k; p++) {
+			let o = ra[p] - ca;
+			spread = spread + sqrt(dot3(o, o));
+		}
+		let span = spread / kf;
+		let t1 = tangent1(n);
+		let t2 = cross3(n, t1);
+		let slip = (b.d + cross3(b.t, ca)) - (bj.d + cross3(bj.t, cb));
+		var rows : Rows;
+		for (var p = 0u; p < k; p++) {
+			rows.u[p] = n;
+			rows.aa[p] = cross3(ra[p], n);
+			rows.ab[p] = cross3(rb[p], n);
+		}
+		rows.u[k] = t1;
+		rows.aa[k] = cross3(ca, t1);
+		rows.ab[k] = cross3(cb, t1);
+		rows.u[k + 1u] = t2;
+		rows.aa[k + 1u] = cross3(ca, t2);
+		rows.ab[k + 1u] = cross3(cb, t2);
+		rows.u[k + 2u] = zero;
+		rows.aa[k + 2u] = n;
+		rows.ab[k + 2u] = n;
+		c[k] = dot3(slip, t1);
+		c[k + 1u] = dot3(slip, t2);
+		c[k + 2u] = dot3(b.t - bj.t, n);
+		// The matrix: the inverse masses of both bodies along the rows, each times the number of
+		// partners of its body.
+		let m = k + 3u;
+		var turns_a : array<vec3<f32>, 7>;
+		var turns_b : array<vec3<f32>, 7>;
+		for (var p = 0u; p < m; p++) {
+			turns_a[p] = inv_world(b.q, ia, rows.aa[p]);
+			turns_b[p] = inv_world(bj.q, ib, rows.ab[p]);
+		}
+		var kk : array<f32, 49>;
+		for (var p = 0u; p < m; p++) {
+			for (var q = 0u; q < m; q++) {
+				let uu = dot3(rows.u[p], rows.u[q]);
+				let ta = s.inv_mass * uu + dot3(rows.aa[p], turns_a[q]);
+				let tb = sj.inv_mass * uu + dot3(rows.ab[p], turns_b[q]);
+				kk[p * m + q] = na * ta + nb * tb;
+			}
+		}
+		let l = pgs(&kk, &c, k, params.friction, span);
+		var lin = zero;
+		var ang = zero;
+		for (var p = 0u; p < m; p++) {
+			lin = lin - rows.u[p] * l[p];
+			ang = ang - rows.aa[p] * l[p];
+		}
+		dx = dx + lin * s.inv_mass;
+		dth = dth + inv_world(b.q, ia, ang);
 	}
 	var out = b;
 	let th = dth * params.relax;
@@ -1008,8 +1175,8 @@ fn bounce(@builtin(global_invocation_id) gid : vec3<u32>) {
 			let la = vec3<f32>(mf(at, 1u), mf(at, 2u), mf(at, 3u));
 			let lb = vec3<f32>(mf(at, 4u), mf(at, 5u), mf(at, 6u));
 			n = vec3<f32>(mf(at, 7u), mf(at, 8u), mf(at, 9u));
-			let ra = rot(b.q, la);
-			let rb = rot(bj.q, lb);
+			let ra = arm(s, b.q, la, n);
+			let rb = arm(sj, bj.q, lb, -n);
 			let ma = b.d + cross3(b.t, ra);
 			let mb = bj.d + cross3(bj.t, rb);
 			let pa0 = ((b.x + b.d) + ra) - ma;
@@ -1062,11 +1229,19 @@ fn finish(@builtin(global_invocation_id) gid : vec3<u32>) {
 		return;
 	}
 	var b = body_of(cur[i]);
+	let s = shape[i];
 	// With restitution, `bounce` has given the velocities of the last substep.
 	if (!(params.restitution > 0.0)) {
-		b = settle_body(shape[i], b);
+		b = settle_body(s, b);
 	}
-	b.x = b.x + b.d;
+	if (s.kind == 2u) {
+		// A kinematic body ends the step at its place, with no error of the sum of the moves.
+		let dr = drives[i];
+		b.x = vec3<f32>(dr.px, dr.py, dr.pz);
+		b.q = vec4<f32>(dr.qx, dr.qy, dr.qz, dr.qw);
+	} else {
+		b.x = b.x + b.d;
+	}
 	b.d = vec3<f32>(0.0, 0.0, 0.0);
 	b.t = vec3<f32>(0.0, 0.0, 0.0);
 	next[i] = rec_of(b);

@@ -105,9 +105,8 @@ Compare :: [].{
 	## there. A pile of many bodies with contacts is chaotic: two runs can end 0.7 m apart.
 	## `turn` and `rest_spin`: for `D3` scenes with contacts (`rigid`), where bodies turn: the parts
 	## of the quaternion at every step, and rad/s at the last step. In the 3D scenes of
-	## `Scenes.deep` the CPU world and the CPU executor of the GPU world differ by at most 0.024 m
-	## and 0.016 in a turn where they agree at all (stack, slope, rays). Scenes with a kinematic
-	## push or a hard landing differ by more: see the known differences in `Conformance`. The
+	## `Scenes.deep` that `rigid` checks (stack, slope, rays, carry, kinematic push) the CPU world
+	## and the CPU executor of the GPU world differ by at most 0.047 m and 0.028 in a turn. The
 	## device differs from the executor by far less (0.000023 m in 2D on a GPU; equal words in 3D on
 	## SwiftShader), so the same numbers hold there.
 	tolerance : { free_pos : F32, free_vel : F32, contact_pos : F32, rest_vel : F32, turn : F32, rest_spin : F32, ask : F32, event_steps : U64 }

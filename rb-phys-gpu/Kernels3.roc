@@ -10,7 +10,7 @@ import "phys3.wgsl" as source : Str
 ## | --- | --- |
 ## | body | position at the start of the substep (3), rotation (qx, qy, qz, qw), velocity (3), angular velocity (3), the move in this substep (3; the body is at position + move), the turn in this substep (3, a rotation vector) |
 ## | shape | kind (0 dead, 1 static, 2 kinematic, 3 dynamic), form (1 sphere, 2 box), gen, flags (1 report, 2 large), layer, mask, half sizes (3; the radius in the first), inverse mass, inverse inertia in the body frame (3) |
-## | drive | flags (1 push, 2 kick, 4 aim, 8 place), force (3), impulse (3), aim velocity (3), aim force, place position (3), place rotation (4) |
+## | drive | flags (1 push, 2 kick, 4 aim, 8 place), force (3), impulse (3), aim velocity (3), aim force, place position (3), place rotation (4); `drive` clears it, but keeps the pose of a kinematic body at the end of the step (its place) for `finish` |
 ## | manifold | `manifold_points` entries of: the partner slot + 1 (0: the end of the list), the point on this body in its frame (3), the point on the partner in its frame (3), the normal from this body to the partner (3) |
 ## | touch | the partner slot + 1 (0: none), its generation |
 ## | event | kind (0: none, 1 Begin, 2 End), slot a, gen a, slot b, gen b, impulse |
@@ -22,11 +22,15 @@ import "phys3.wgsl" as source : Str
 ## `finish`, `contacts` (events), `pose_flags`, `answer` and `result_head`.
 ##
 ## The solve is XPBD (Mueller and others 2020) with a Jacobi turn: each dynamic body reads the
-## poses of the last turn and writes only its own. A contact point pushes with the multiplier
-## `d / (na wa + nb wb)` (mass splitting: n is the number of contact points of a body), applied
-## in full with `relax`. Friction is at position level and held to `friction` times the normal
-## multiplier. Depth that a point had at the start of the substep goes out at most at `push`.
-## The friction against a kinematic body is against the move of that body in the substep.
+## poses of the last turn and writes only its own. The points of one partner (at most 4, one
+## normal) are solved together by projected Gauss-Seidel (`sweeps`): a normal row for each point,
+## two friction rows at the middle of the points and a twist row about the normal (friction as in
+## BEPUphysics 2), the friction held to `friction` times the sum of the normal multipliers.
+## The mass of a body is split over its partners (n in `na wa + nb wb`), and the push is applied
+## in full with `relax`. Depth that a point had at the start of the substep goes out at most at
+## `push`. A kinematic body moves to its place in the substeps (`predict`), so friction and
+## depth see its real move; `finish` puts it at the place. The point of a sphere stays on the
+## normal as the sphere rolls.
 ##
 ## With `restitution` above 0, each substep is `predict`, `solve` and `bounce`: `bounce` gives
 ## the velocities and does one Jacobi turn on them. `predict` multiplies the velocities of a
@@ -67,7 +71,7 @@ Kernels3 :: [].{
 		kernel("predict", [(0, Read), (1, Read), (2, ReadWrite), (3, Read)], predict_twin),
 		kernel("solve", [(0, Read), (1, Read), (2, ReadWrite), (3, Read), (4, Read)], solve_twin),
 		kernel("advance", [(0, Read), (1, Read), (2, ReadWrite), (3, Read)], advance_twin),
-		kernel("finish", [(0, Read), (1, Read), (2, ReadWrite), (3, Read), (12, ReadWrite)], finish_twin),
+		kernel("finish", [(0, Read), (1, Read), (2, ReadWrite), (3, Read), (5, ReadWrite), (12, ReadWrite)], finish_twin),
 		kernel("contacts", [(0, Read), (1, Read), (3, Read), (7, Read), (8, Read), (9, Read), (10, ReadWrite), (11, ReadWrite)], contacts_twin),
 		kernel("pose_flags", [(0, Read), (3, Read), (13, ReadWrite)], flags_twin),
 		kernel("answer", [(0, Read), (1, Read), (3, Read), (14, Read), (15, ReadWrite)], answer_twin),
@@ -797,9 +801,10 @@ drive_twin = |_, w| {
 				{ x, q, v: zero, w: zero, d: zero, t: zero }
 			} else if s.kind == 2 {
 				# A drive lasts one step: with no Place the body stays. Aim is for dynamic bodies.
+				# The body starts the step at its pose and moves to the place in the substeps.
 				if place {
 					v = div(sub(px, b.x), dt)
-					{ x: px, q: pq, v, w: spin(pq, b.q, dt), d: zero, t: zero }
+					{ x: b.x, q: b.q, v, w: spin(pq, b.q, dt), d: zero, t: zero }
 				} else {
 					{ x: b.x, q: b.q, v: zero, w: zero, d: zero, t: zero }
 				}
@@ -829,7 +834,15 @@ drive_twin = |_, w| {
 				{ ..b, d: zero, t: zero }
 			}
 		$next = put_body($next, $i, moved)
-		$drive = put_words($drive, 72 * $i, List.repeat(0, 18))
+		# A kinematic body keeps its pose at the end of the step for `finish`.
+		kept =
+			if s.kind == 2 {
+				(tx, tq) = if (place) (px, pq) else (b.x, b.q)
+				List.repeat(0, 11).concat([tx.x, tx.y, tx.z, tq.x, tq.y, tq.z, tq.w].map(|x| x.to_bits()))
+			} else {
+				List.repeat(0, 18)
+			}
+		$drive = put_words($drive, 72 * $i, kept)
 		$i = $i + 1
 	}
 	[pw, cur, $next, shapes, $drive]
@@ -932,6 +945,11 @@ predict = |p, s, b|
 		om = scale(b.w, p.ang_keep)
 		t = scale(om, h)
 		{ x: add(b.x, b.d), q: turn(b.q, t), v, w: om, d: scale(v, h), t }
+	} else if s.kind == 2 {
+		# A kinematic body moves and turns at its velocities: in the substeps it goes from its
+		# pose at the start of the step to its place.
+		t = scale(b.w, p.h)
+		{ ..b, x: add(b.x, b.d), q: turn(b.q, t), d: scale(b.v, p.h), t }
 	} else {
 		{ ..b, x: add(b.x, b.d), d: zero, t: zero }
 	}
@@ -978,67 +996,196 @@ points_in = |man, i| {
 	$n.to_f32()
 }
 
-# One Jacobi turn for a dynamic body (see the text of `Kernels3`).
+# The sweeps of the projected Gauss-Seidel solve of one partner.
+sweeps : U64
+sweeps = 8
+
+# One row of the solve of a partner: the direction of the push on body a (none for the twist),
+# its turning part on a, and on the partner (the same sign convention for every row).
+Row : { u : V, aa : V, ab : V }
+
+# The matrix of the rows of one partner: the inverse masses of both bodies along the rows, each
+# times the number of partners of its body (mass splitting).
+rows_matrix : Kernels3.Shape, Kernels3.Body, F32, Kernels3.Shape, Kernels3.Body, F32, List(Row) -> List(F32)
+rows_matrix = |s, b, na, sj, bj, nb, rows| {
+	m = rows.len()
+	turns_a = rows.map(|r| inv_world(b.q, s.inv_i, r.aa))
+	turns_b = rows.map(|r| inv_world(bj.q, sj.inv_i, r.ab))
+	row = |e| rows.get(e) ?? { u: zero, aa: zero, ab: zero }
+	var $kk = List.with_capacity(m * m)
+	var $p = 0.U64
+	while $p < m {
+		rp = row($p)
+		var $q = 0.U64
+		while $q < m {
+			uu = dot(rp.u, row($q).u)
+			ta = s.inv_mass * uu + dot(rp.aa, turns_a.get($q) ?? zero)
+			tb = sj.inv_mass * uu + dot(rp.ab, turns_b.get($q) ?? zero)
+			$kk = $kk.append(na * ta + nb * tb)
+			$q = $q + 1
+		}
+		$p = $p + 1
+	}
+	$kk
+}
+
+# Projected Gauss-Seidel on the rows of one partner: k normal rows (one for each point), two
+# friction rows at the middle of the points and one twist row about the normal. A normal
+# multiplier is at least 0. The two friction ones are solved together (2 by 2) and held to a
+# disc of radius `mu` times the sum of the normal ones; the twist one to that times `span` (the
+# mean distance of the points from their middle).
+pgs : List(F32), List(F32), U64, F32, F32 -> List(F32)
+pgs = |kk, c, k, mu, span| {
+	m = k + 3
+	at = |row, col| kk.get(row * m + col) ?? 0.0
+	residual = |l, row| {
+		var $r = c.get(row) ?? 0.0
+		var $q = 0.U64
+		while $q < m {
+			$r = $r - at(row, $q) * (l.get($q) ?? 0.0)
+			$q = $q + 1
+		}
+		$r
+	}
+	var $l = List.repeat(0.0, m)
+	var $it = 0.U64
+	while $it < sweeps {
+		var $sum = 0.0
+		var $p = 0.U64
+		while $p < k {
+			kpp = at($p, $p)
+			if kpp > 0.0 {
+				$l = poke($l, $p, (($l.get($p) ?? 0.0) + residual($l, $p) / kpp).max(0.0))
+			}
+			$sum = $sum + ($l.get($p) ?? 0.0)
+			$p = $p + 1
+		}
+		lim = mu * $sum
+		r1 = residual($l, k)
+		r2 = residual($l, k + 1)
+		k11 = at(k, k)
+		k12 = at(k, k + 1)
+		k21 = at(k + 1, k)
+		k22 = at(k + 1, k + 1)
+		det = k11 * k22 - k12 * k21
+		if det > 0.0 {
+			l1 = ($l.get(k) ?? 0.0) + (k22 * r1 - k12 * r2) / det
+			l2 = ($l.get(k + 1) ?? 0.0) + (k11 * r2 - k21 * r1) / det
+			len = (l1 * l1 + l2 * l2).sqrt()
+			f = if (len > lim) lim / len else 1.0
+			$l = poke(poke($l, k, l1 * f), k + 1, l2 * f)
+		}
+		ktt = at(k + 2, k + 2)
+		if ktt > 0.0 {
+			tw = lim * span
+			$l = poke($l, k + 2, (($l.get(k + 2) ?? 0.0) + residual($l, k + 2) / ktt).max(-tw).min(tw))
+		}
+		$it = $it + 1
+	}
+	$l
+}
+
+poke : List(a), U64, a -> List(a)
+poke = |list, i, v|
+	if i < list.len() {
+		list.set(i, v) ?? []
+	} else {
+		list
+	}
+
+# One contact point of the solve: the arms on the two bodies, the moves of the two points in
+# the substep, and the depth to remove.
+Spot : { ra : V, rb : V, ma : V, mb : V, c : F32 }
+
+# Two tangent directions of a unit normal (t1, t2, n is a right-handed frame); for -n they are
+# -t1 and t2, so both bodies of a pair solve the same friction.
+tangents : V -> (V, V)
+tangents = |n| {
+	raw = if (n.x.abs() >= 0.57735) v3(n.y, -n.x, 0.0) else v3(0.0, n.z, -n.y)
+	t1 = div(raw, dot(raw, raw).sqrt())
+	(t1, cross(n, t1))
+}
+
+# The push on body a by one partner (normal n from a to the partner), as a sum of impulses and
+# a sum of angular impulses: one projected Gauss-Seidel solve of the depths of its points and
+# of the friction at their middle (the tangent move of the middle, and the twist about n).
+pushes : Kernels3.Params, Kernels3.Shape, Kernels3.Body, F32, Kernels3.Shape, Kernels3.Body, F32, V, List(Spot) -> (V, V)
+pushes = |p, s, b, na, sj, bj, nb, n, spots| {
+	k = spots.len()
+	kf = k.to_f32()
+	ca = div(spots.fold(zero, |acc, x| add(acc, x.ra)), kf)
+	cb = div(spots.fold(zero, |acc, x| add(acc, x.rb)), kf)
+	span = spots.fold(0.0, |acc, x| acc + dot(sub(x.ra, ca), sub(x.ra, ca)).sqrt()) / kf
+	(t1, t2) = tangents(n)
+	slip = sub(add(b.d, cross(b.t, ca)), add(bj.d, cross(bj.t, cb)))
+	normal_rows = spots.map(|x| { u: n, aa: cross(x.ra, n), ab: cross(x.rb, n) })
+	rows = normal_rows.concat([{ u: t1, aa: cross(ca, t1), ab: cross(cb, t1) }, { u: t2, aa: cross(ca, t2), ab: cross(cb, t2) }, { u: zero, aa: n, ab: n }])
+	aims = spots.map(|x| x.c).concat([dot(slip, t1), dot(slip, t2), dot(sub(b.t, bj.t), n)])
+	l = pgs(rows_matrix(s, b, na, sj, bj, nb, rows), aims, k, p.friction, span)
+	var $lin = zero
+	var $ang = zero
+	var $e = 0.U64
+	while $e < k + 3 {
+		r = rows.get($e) ?? { u: zero, aa: zero, ab: zero }
+		le = l.get($e) ?? 0.0
+		$lin = sub($lin, scale(r.u, le))
+		$ang = sub($ang, scale(r.aa, le))
+		$e = $e + 1
+	}
+	($lin, $ang)
+}
+
+# The arm of a contact point from the centre of a body (out: the normal from the body to the
+# other). The point of a sphere is always on the normal, so it does not turn away as the
+# sphere rolls; that of a box turns with the box.
+arm : Kernels3.Shape, Q, V, V -> V
+arm = |s, q, local, out| if (s.form == 1) scale(out, s.h.x) else Kernels3.rot(q, local)
+
+# One Jacobi turn for a dynamic body (see the text of `Kernels3`): the points of each partner
+# are solved together; the mass of a body is split over its partners.
 solve_body : Kernels3.Params, List(U8), List(U8), List(U8), U64, Kernels3.Shape, Kernels3.Body -> Kernels3.Body
 solve_body = |p, cur, shapes, man, i, s, b| {
 	stride = 4 * Kernels3.entry_words.to_u64()
 	base = stride * Kernels3.manifold_points.to_u64() * i
-	na = points_in(man, i)
+	na = pairs_in(man, i)
+	partner_at = |e| if (e < Kernels3.manifold_points.to_u64()) Words.get(man, base + stride * e) else 0
 	var $dx = zero
 	var $dth = zero
 	var $e = 0.U64
-	var $more = Bool.True
-	while $more and $e < Kernels3.manifold_points.to_u64() {
-		at = base + stride * $e
-		partner = Words.get(man, at)
-		if partner == 0 {
-			$more = Bool.False
-		} else {
+	while partner_at($e) != 0 {
+		partner = partner_at($e)
+		j = (partner - 1).to_u64()
+		sj = Kernels3.shape_at(shapes, j)
+		bj = Kernels3.body_at(cur, j)
+		nb = if (sj.kind == 3) pairs_in(man, j) else 1.0
+		var $spots = List.with_capacity(4)
+		var $n = zero
+		while partner_at($e) == partner {
+			at = base + stride * $e
 			f = |k| Words.get_f32(man, at + 4 * k)
-			j = (partner - 1).to_u64()
-			sj = Kernels3.shape_at(shapes, j)
-			if sj.kind != 0 {
-				bj = Kernels3.body_at(cur, j)
-				nb = if (sj.kind == 3) points_in(man, j) else 1.0
+			if $spots.len() < 4 {
 				la = v3(f(1), f(2), f(3))
 				lb = v3(f(4), f(5), f(6))
 				n = v3(f(7), f(8), f(9))
-				ra = Kernels3.rot(b.q, la)
-				rb = Kernels3.rot(bj.q, lb)
+				ra = arm(s, b.q, la, n)
+				rb = arm(sj, bj.q, lb, neg(n))
 				# The move of each point in this substep (the turn to first order).
 				ma = add(b.d, cross(b.t, ra))
 				mb = add(bj.d, cross(bj.t, rb))
 				pa = add(add(b.x, b.d), ra)
 				pb = add(add(bj.x, bj.d), rb)
-				pa0 = sub(pa, ma)
-				pb0 = sub(pb, mb)
 				d = dot(sub(pa, pb), n)
 				# Depth from before this substep goes out at most at `push`.
-				d0 = dot(sub(pa0, pb0), n).max(0.0)
-				c = d - d0 + d0.min(p.push * p.h)
-				wsum = na * weight(s, b.q, ra, n) + nb * weight(sj, bj.q, rb, n)
-				if d > 0.0 and c > 0.0 and wsum > 0.0 {
-					dl = c / wsum
-					# Friction: the tangent move of the two points in this substep.
-					# Against the move of a kinematic body, so it carries what stands on it.
-					carried = if (sj.kind == 2) scale(add(bj.v, cross(bj.w, rb)), p.h) else mb
-					dp = sub(ma, carried)
-					dtan = sub(dp, scale(n, dot(dp, n)))
-					tl = dot(dtan, dtan).sqrt()
-					total =
-						if tl > 0.000000001 {
-							t = div(dtan, tl)
-							wt = na * weight(s, b.q, ra, t) + nb * weight(sj, bj.q, rb, t)
-							lt = (tl / wt).min(p.friction * dl)
-							add(scale(n, -dl), scale(t, -lt))
-						} else {
-							scale(n, -dl)
-						}
-					$dx = add($dx, scale(total, s.inv_mass))
-					$dth = add($dth, inv_world(b.q, s.inv_i, cross(ra, total)))
-				}
+				d0 = dot(sub(sub(pa, ma), sub(pb, mb)), n).max(0.0)
+				$spots = $spots.append({ ra, rb, ma, mb, c: d - d0 + d0.min(p.push * p.h) })
+				$n = n
 			}
 			$e = $e + 1
+		}
+		if sj.kind != 0 and $spots.any(|x| x.c > 0.0) {
+			(lin, ang) = pushes(p, s, b, na, sj, bj, nb, $n, $spots)
+			$dx = add($dx, scale(lin, s.inv_mass))
+			$dth = add($dth, inv_world(b.q, s.inv_i, ang))
 		}
 	}
 	th = scale($dth, p.relax)
@@ -1119,8 +1266,8 @@ bounce_body = |p, cur, shapes, man, i, s, b| {
 			la = v3(f(1), f(2), f(3))
 			lb = v3(f(4), f(5), f(6))
 			$n = v3(f(7), f(8), f(9))
-			ra = Kernels3.rot(b.q, la)
-			rb = Kernels3.rot(bj.q, lb)
+			ra = arm(s, b.q, la, $n)
+			rb = arm(sj, bj.q, lb, neg($n))
 			ma = add(b.d, cross(b.t, ra))
 			mb = add(bj.d, cross(bj.t, rb))
 			pa0 = sub(add(add(b.x, b.d), ra), ma)
@@ -1179,16 +1326,25 @@ finish_twin = |_, w| {
 	pw = win(w, 0)
 	cur = win(w, 1)
 	shapes = win(w, 3)
+	drive = win(w, 4)
 	p = Kernels3.params_of(pw)
 	pose_words = p.pose_words.to_u64()
 	var $next = win(w, 2)
-	var $poses = win(w, 4)
+	var $poses = win(w, 5)
 	var $i = 0.U64
 	while $i < p.n.to_u64() {
 		b0 = Kernels3.body_at(cur, $i)
+		s = Kernels3.shape_at(shapes, $i)
 		# With restitution, `bounce` has given the velocities of the last substep.
-		b1 = if (p.restitution > 0.0) b0 else settle(p, Kernels3.shape_at(shapes, $i), b0)
-		b = { ..b1, x: add(b1.x, b1.d), d: zero, t: zero }
+		b1 = if (p.restitution > 0.0) b0 else settle(p, s, b0)
+		b =
+			if s.kind == 2 {
+				# A kinematic body ends the step at its place, with no error of the sum of the moves.
+				dg = |k| Words.get_f32(drive, 72 * $i + 4 * k)
+				{ ..b1, x: v3(dg(11), dg(12), dg(13)), q: { x: dg(14), y: dg(15), z: dg(16), w: dg(17) }, d: zero, t: zero }
+			} else {
+				{ ..b1, x: add(b1.x, b1.d), d: zero, t: zero }
+			}
 		$next = put_body($next, $i, b)
 		ws =
 			[$i.to_u32_wrap()]
@@ -1197,7 +1353,7 @@ finish_twin = |_, w| {
 		$poses = put_words($poses, 4 * pose_words * $i, ws)
 		$i = $i + 1
 	}
-	[pw, cur, $next, shapes, $poses]
+	[pw, cur, $next, shapes, drive, $poses]
 }
 
 contacts_twin : Rg.Twin
@@ -1459,6 +1615,10 @@ at_rest = |x, q| { x, q, v: zero, w: zero, d: zero, t: zero }
 cube : F32 -> Kernels3.Shape
 cube = |h| { kind: 3, form: 2, gen: 1, flags: 0, layer: 1, mask: 1, h: v3(h, h, h), inv_mass: 1.0, inv_i: v3(1.0, 1.0, 1.0) }
 
+# A cube of side 1 and mass 1 (inverse inertia 6).
+solid_cube : Kernels3.Shape
+solid_cube = { ..cube(0.5), inv_i: v3(6.0, 6.0, 6.0) }
+
 near : F32, F32, F32 -> Bool
 near = |a, b, eps| (a - b).abs() <= eps
 
@@ -1572,20 +1732,19 @@ expect {
 	w.len() == 33 and Kernels3.params_of(Words.bytes_of(w)) == p
 }
 
-# One solve turn of a cube that sinks 0.1 into a static floor at 4 points: with mass splitting,
-# each point pushes with 0.1 / (4 w), so the cube rises by 0.1 (1 / m) / w and does not turn.
+# One solve turn of a cube that sinks 0.1 into a static floor at 4 points: the 4 points are
+# solved together, so the cube rises by the full 0.1 in one turn and does not turn.
 expect {
 	p = { ..Kernels3.params_of([]), h: 0.01, friction: 0.5, relax: 1.0, push: 1000.0 }
 	floor = { ..cube(4.0), kind: 1, inv_mass: 0.0, inv_i: zero }
-	shape_bytes = Words.bytes_of(Kernels3.shape_list(cube(0.5)).concat(Kernels3.shape_list(floor)))
+	shape_bytes = Words.bytes_of(Kernels3.shape_list(solid_cube).concat(Kernels3.shape_list(floor)))
 	b = at_rest(v3(0.0, 0.4, 0.0), ident)
 	f = at_rest(v3(0.0, -4.0, 0.0), ident)
 	cur = Words.bytes_of(Kernels3.body_list(b).concat(Kernels3.body_list(f)))
 	entry = |x, z| [2].concat([x, -0.5.F32, z, x, 4.0, z, 0.0, -1.0, 0.0].map(|v| v.to_bits()))
 	man = Words.bytes_of(entry(0.5, 0.5).concat(entry(-0.5, 0.5)).concat(entry(-0.5, -0.5)).concat(entry(0.5, -0.5)).concat(List.repeat(0, 40)))
-	out = solve_body(p, cur, shape_bytes, man, 0, cube(0.5), b)
-	w = weight(cube(0.5), ident, v3(0.5, -0.5, 0.5), v3(0.0, -1.0, 0.0))
-	near(out.d.y, 0.1 / w, 0.00001) and out.d.x == 0.0 and near(out.q.w, 1.0, 0.000001) and near(out.q.z, 0.0, 0.000001)
+	out = solve_body(p, cur, shape_bytes, man, 0, solid_cube, b)
+	near(out.d.y, 0.1, 0.0002) and near(out.d.x, 0.0, 0.0001) and near(out.q.w, 1.0, 0.000001) and near(out.q.z, 0.0, 0.0001)
 }
 
 # A cube that comes down on one edge (2 points, 0.5 to the side of its centre) on a static
@@ -1611,4 +1770,99 @@ expect {
 expect {
 	out = bounced(0.1)
 	near(out.v.y, -0.1, 0.00001) and out.w.z == 0.0
+}
+
+# One solve turn of a cube on a static floor that moves 0.01 along x and sinks 0.0001 (4 points):
+# friction holds a move of 0.00004 (below 0.5 of the normal move; 95 % in one solve of 8 sweeps),
+# and of a move of 0.01 it takes 0.5 of the normal move, 0.00005. The cube does not turn.
+slid : F32 -> Kernels3.Body
+slid = |dx| {
+	p = { ..Kernels3.params_of([]), h: 0.01, friction: 0.5, relax: 1.0, push: 1000.0 }
+	floor = { ..cube(4.0), kind: 1, inv_mass: 0.0, inv_i: zero }
+	shape_bytes = Words.bytes_of(Kernels3.shape_list(solid_cube).concat(Kernels3.shape_list(floor)))
+	b = { ..at_rest(v3(0.0, 0.5, 0.0), ident), d: v3(dx, -0.0001, 0.0) }
+	cur = Words.bytes_of(Kernels3.body_list(b).concat(Kernels3.body_list(at_rest(v3(0.0, -4.0, 0.0), ident))))
+	entry = |x, z| [2].concat([x, -0.5.F32, z, x, 4.0, z, 0.0, -1.0, 0.0].map(|v| v.to_bits()))
+	man = Words.bytes_of(entry(0.5, 0.5).concat(entry(-0.5, 0.5)).concat(entry(-0.5, -0.5)).concat(entry(0.5, -0.5)).concat(List.repeat(0, 40)))
+	solve_body(p, cur, shape_bytes, man, 0, solid_cube, b)
+}
+
+expect {
+	held = slid(0.00004)
+	sliding = slid(0.01)
+	near(held.d.x, 0.0, 0.000002) and near(held.d.y, 0.0, 0.0000002) and near(sliding.d.x, 0.00995, 0.0000002) and near(sliding.d.y, 0.0, 0.0000001) and near(sliding.q.w, 1.0, 0.000001)
+}
+
+# A cube that spins about the normal on the floor: the twist row holds a small turn in full.
+expect {
+	p = { ..Kernels3.params_of([]), h: 0.01, friction: 0.5, relax: 1.0, push: 1000.0 }
+	floor = { ..cube(4.0), kind: 1, inv_mass: 0.0, inv_i: zero }
+	shape_bytes = Words.bytes_of(Kernels3.shape_list(solid_cube).concat(Kernels3.shape_list(floor)))
+	b = { ..at_rest(v3(0.0, 0.5, 0.0), ident), d: v3(0.0, -0.0001, 0.0), t: v3(0.0, 0.00005, 0.0) }
+	cur = Words.bytes_of(Kernels3.body_list(b).concat(Kernels3.body_list(at_rest(v3(0.0, -4.0, 0.0), ident))))
+	entry = |x, z| [2].concat([x, -0.5.F32, z, x, 4.0, z, 0.0, -1.0, 0.0].map(|v| v.to_bits()))
+	man = Words.bytes_of(entry(0.5, 0.5).concat(entry(-0.5, 0.5)).concat(entry(-0.5, -0.5)).concat(entry(0.5, -0.5)).concat(List.repeat(0, 40)))
+	out = solve_body(p, cur, shape_bytes, man, 0, solid_cube, b)
+	near(out.t.y, 0.0, 0.000001) and near(out.d.y, 0.0, 0.0000001)
+}
+
+# The tangents of a normal make a right-handed frame, and those of -n are -t1 and t2.
+expect {
+	n = div(v3(0.3, -0.8, 0.52), dot(v3(0.3, -0.8, 0.52), v3(0.3, -0.8, 0.52)).sqrt())
+	(t1, t2) = tangents(n)
+	(u1, u2) = tangents(neg(n))
+	near(dot(t1, n), 0.0, 0.000001) and near(dot(t2, n), 0.0, 0.000001) and near(dot(t1, t2), 0.0, 0.000001) and near(dot(cross(t1, t2), n), 1.0, 0.000001) and u1 == neg(t1) and u2 == t2
+}
+
+# A kinematic body moves to its place in the substeps: predict gives it the move v h, and
+# turns it by w h.
+expect {
+	p = { ..Kernels3.params_of([]), h: 0.01 }
+	k = { ..solid_cube, kind: 2, inv_mass: 0.0, inv_i: zero }
+	out = predict(p, k, { ..at_rest(v3(1.0, 0.0, 0.0), ident), v: v3(2.0, 0.0, 0.0), w: v3(0.0, 0.0, 1.0), d: v3(0.5, 0.0, 0.0) })
+	out.x == v3(1.5, 0.0, 0.0) and near(out.d.x, 0.02, 0.0000001) and near(out.t.z, 0.01, 0.0000001) and near(out.q.z, 0.005, 0.00001)
+}
+
+# The arm of a sphere is on the normal (it does not turn with the sphere); that of a box turns.
+expect {
+	q = { x: 0.0, y: 0.0, z: 0.70710678, w: 0.70710678 }
+	ball = { ..solid_cube, form: 1 }
+	a = arm(ball, q, v3(0.5, 0.0, 0.0), v3(0.0, -1.0, 0.0))
+	c = arm(solid_cube, q, v3(0.5, 0.0, 0.0), v3(0.0, -1.0, 0.0))
+	a == v3(0.0, -0.5, 0.0) and near(c.y, 0.5, 0.00001)
+}
+
+# A cube on a static floor (4 points, entries of slot 1) with the anchors on the floor at the
+# heights `tops` (4.0: the top) and the move `d` and turn `t` in the substep. Slot 2 is a static
+# wall with one point at depth 0 when `wall` is set.
+on_floor : List(F32), V, V, Bool -> Kernels3.Body
+on_floor = |tops, d, t, wall| {
+	p = { ..Kernels3.params_of([]), h: 0.01, friction: 0.5, relax: 1.0, push: 1000.0 }
+	still_box = { ..cube(4.0), kind: 1, inv_mass: 0.0, inv_i: zero }
+	shape_bytes = Words.bytes_of(Kernels3.shape_list(solid_cube).concat(Kernels3.shape_list(still_box)).concat(Kernels3.shape_list(still_box)))
+	b = { ..at_rest(v3(0.0, 0.4, 0.0), ident), d, t }
+	cur = Words.bytes_of(Kernels3.body_list(b).concat(Kernels3.body_list(at_rest(v3(0.0, -4.0, 0.0), ident))).concat(Kernels3.body_list(at_rest(v3(4.5, 0.4, 0.0), ident))))
+	entry = |x, z, top| [2].concat([x, -0.5.F32, z, x, top, z, 0.0, -1.0, 0.0].map(|v| v.to_bits()))
+	top = |k| tops.get(k) ?? 4.0
+	side = if (wall) [3].concat([0.5.F32, 0.0, 0.0, -4.0, 0.0, 0.0, 1.0, 0.0, 0.0].map(|v| v.to_bits())) else List.repeat(0, 10)
+	man = Words.bytes_of(entry(0.5, 0.5, top(0)).concat(entry(-0.5, 0.5, top(1))).concat(entry(-0.5, -0.5, top(2))).concat(entry(0.5, -0.5, top(3))).concat(side).concat(List.repeat(0, 30)))
+	solve_body(p, cur, shape_bytes, man, 0, solid_cube, b)
+}
+
+# The mass of a body is split over its partners: with a wall at depth 0 as a second partner, a
+# cube that sinks 0.1 into the floor rises by 0.05 in one turn (0.1 with the floor alone).
+expect near(on_floor([], zero, zero, Bool.True).d.y, 0.05, 0.0001) and near(on_floor([], zero, zero, Bool.False).d.y, 0.1, 0.0002)
+
+# A normal multiplier only pushes: when the points at x -0.5 are 0.1 above the floor and those at
+# x 0.5 are 0.1 in it, the cube rises and turns; it is not pulled down on the free side.
+expect {
+	out = on_floor([4.0, 3.8, 3.8, 4.0], zero, zero, Bool.False)
+	out.d.y > 0.01 and out.t.z > 0.0
+}
+
+# Twist friction is held: a cube that turns 0.01 about y in a substep, 0.0001 deep in the floor,
+# keeps most of its turn (friction 0.5 of the normal multiplier times the reach of 0.71).
+expect {
+	out = on_floor([3.9001, 3.9001, 3.9001, 3.9001], zero, v3(0.0, 0.01, 0.0), Bool.False)
+	out.t.y > 0.009 and out.t.y < 0.01
 }

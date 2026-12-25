@@ -5,10 +5,9 @@ import Scenes
 
 ## The conformance expects: `Inline`, `Port` and `Auto` give the same bits; `GpuBack` (on its
 ## CPU executor) agrees with `Inline` within `Compare.tolerance` on the 2D scenes, except for the
-## known differences of `Scenes.gaps`, and on the 3D scenes of `Scenes.deep`, except for the known
-## differences that the expects pin at the end. The 3D scenes run with no restitution and no
-## damping: the CPU world has neither, so the options of the GPU world have no CPU result to
-## compare with.
+## known differences of `Scenes.gaps`, and on the 3D scenes of `Scenes.deep`. The 3D scenes run
+## with no restitution and no damping: the CPU world has neither, so the options of the GPU world
+## have no CPU result to compare with.
 Conformance :: [].{}
 
 inline : Scenes.Scene -> Rig.Run
@@ -131,15 +130,17 @@ expect rigid_on_gpu(Stack3)
 expect rigid_on_gpu(Slope3)
 expect rigid_on_gpu(Queries3)
 expect rigid_on_gpu(Carry3)
+expect rigid_on_gpu(Crate3)
 
-# A pile is chaotic: both keep every body in the bin and bring it nearly to rest.
+# A pile is chaotic: both keep every body in the bin and bring it nearly to rest. A sphere can
+# still roll at the end (neither world has rolling resistance), so the spheres (slots 7, 8, 10
+# and 12) may be faster than the cubes.
 heap_ends : Rig.Run -> Bool
 heap_ends = |run| {
 	inside = run.log.all(|seen| seen.bodies.drop_first(5).all(|b| b.pose.x.abs() < 1.5 and b.pose.z.abs() < 1.5 and b.pose.y > 0.2 and b.pose.y < 7.0))
-	settled =
-		run.log.get(run.log.len() - 1).map_ok(
-			|seen| seen.bodies.all(|b| b.pose.y < 1.5 and b.vel.vx * b.vel.vx + b.vel.vy * b.vel.vy + b.vel.vz * b.vel.vz < 0.25),
-		)
+	ball = |b| [7, 8, 10, 12].contains(b.id // 0x1_0000_0000)
+	slow = |b| b.vel.vx * b.vel.vx + b.vel.vy * b.vel.vy + b.vel.vz * b.vel.vz < (if (ball(b)) 1.0 else 0.25)
+	settled = run.log.get(run.log.len() - 1).map_ok(|seen| seen.bodies.all(|b| b.pose.y < 1.5 and slow(b)))
 	inside and settled == Ok(Bool.True)
 }
 
@@ -333,8 +334,8 @@ expect Scenes.flat.all(|s| auto_is(s, Gpu))
 expect Scenes.flat.concat(Scenes.solid).all(|s| auto_is(s, Worker))
 expect Scenes.flat.concat(Scenes.solid).all(|s| auto_is(s, Main))
 
-# The known difference of the GPU world. The expect pins today's behaviour: when the GPU world
-# (or the CPU world) changes it, move the scene to the scenes that agree.
+# Differences that the GPU world had until PG3F (slope creep, rebound, kinematic push): these
+# expects keep them fixed.
 
 speed : Rig.Run, U32 -> F32
 speed = |run, slot| {
@@ -345,8 +346,8 @@ speed = |run, slot| {
 	}
 }
 
-# A cube on a slope of 15 degrees creeps on the GPU world (position-level friction) at about
-# 1.6 cm/s with 8 substeps and half that with 16; on the CPU world it stops.
+# A cube on a slope of 15 degrees stops on both worlds, with 8 and 16 substeps (the GPU world
+# solves the points of a partner and their friction together, so static friction holds).
 creep : Rig.Run -> F32
 creep = |run|
 	match run.log.get(run.log.len() - 1) {
@@ -363,11 +364,11 @@ expect {
 	more = Rig.gpu_with(p, { ..Rig.options_of(p.config), substeps: 16 })
 	eight = creep(gpu(Slope3))
 	sixteen = creep(more)
-	creep(inline(Slope3)) < 0.0001 and eight > 0.012 and eight < 0.02 and sixteen > 0.006 and sixteen < 0.01
+	creep(inline(Slope3)) < 0.0001 and eight < 0.0001 and sixteen < 0.0001
 }
 
-# A box that falls flat for 1 m and lands: the CPU world settles; the GPU world throws it back
-# up about 15 cm (the push-out of the depth that one Jacobi turn leaves).
+# A box that falls flat for 1 m and lands with no restitution: both worlds settle with no rebound
+# (the GPU world removes the depth of the 4 points of the face in one solve).
 peak_from : Rig.Run, U64, U32 -> F32
 peak_from = |run, from, slot|
 	run.log.drop_first(from).fold(0.0.F32, |m, seen| seen.bodies.fold(m, |top, b| if (b.id // 0x1_0000_0000 == slot.to_u64()) top.max(b.pose.y) else top))
@@ -375,20 +376,22 @@ peak_from = |run, from, slot|
 expect {
 	here = peak_from(inline(Move3), 57, 2)
 	there = peak_from(gpu(Move3), 57, 2)
-	here < 0.51 and there > 0.6 and there < 0.7
+	fell = peak_from(inline(Move3), 30, 2) > 1.4 and peak_from(gpu(Move3), 30, 2) > 1.4
+	fell and here < 0.51 and there < 0.51
 }
 
-# A kinematic box at 1 m/s: the CPU world moves the sphere in front of it at 1 m/s. The GPU world
-# puts the box at its new pose at the start of a step and removes the depth at up to 3 m/s, so
-# the sphere runs ahead at about 2 m/s.
+# A kinematic box at 1 m/s moves the sphere in front of it at 1 m/s on both worlds (the GPU world
+# moves the box to its place in the substeps).
 speed_x : Rig.Run, U64, U64 -> F32
 speed_x = |run, step, index| run.log.get(step).map_ok(|s| s.bodies.get(index).map_ok(|b| b.vel.vx) ?? -999.0) ?? -999.0
 
 expect {
 	here = speed_x(inline(Crate3), 39, 2)
 	there = speed_x(gpu(Crate3), 39, 2)
-	near(here, 1.0, 0.01) and there > 1.6 and there < 2.3
+	near(here, 1.0, 0.01) and near(there, 1.0, 0.01)
 }
 
+# The known difference of the GPU world (`Scenes.gaps`). The expect pins today's behaviour: when
+# the GPU world (or the CPU world) changes it, move the scene to the scenes that agree.
 # CPU: a Begin for each ball on the floor. GPU: one, as the floor is the lower slot of both.
 expect Compare.events(inline(Crowd).log).len() == 2 and Compare.events(gpu(Crowd).log).len() == 1

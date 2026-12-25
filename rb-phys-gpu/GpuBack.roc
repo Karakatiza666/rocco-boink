@@ -34,12 +34,14 @@ import Kernels3
 ## (sphere and sphere, sphere and box, box and box with up to 4 points; at most 8 points per
 ## body), then `substeps` substeps of one Jacobi turn each (XPBD: predict, solve, velocities).
 ## With `restitution` above 0 each substep ends with a velocity pass (`bounce`).
-## The solve splits the mass of a body over its contact points, so a stack does not sink; the
-## friction acts on the move along the contact. Depth that is there at the start of a substep
-## goes out at 3 m/s at most. Mass is the volume (a box 8 hx hy hz, a sphere 4/3 pi r^3) and
-## the inertia that of a solid of density 1. A kinematic body moves only by a `Place` of one
-## step (it gets the velocity to arrive there); `Aim` does not move it. Friction acts against that
-## velocity, so a kinematic body carries what stands on it. The options `restitution` and
+## The solve takes the points of each partner together (their depths, and the friction at their
+## middle) and splits the mass of a body over its partners, so a stack does not sink, a face that
+## lands stays down and static friction holds. Depth that is there at the start of a substep goes
+## out at 3 m/s at most. Mass is the volume (a box 8 hx hy hz, a sphere 4/3 pi r^3) and the
+## inertia that of a solid of density 1. A kinematic body moves only by a `Place` of one step: it
+## gets the velocity to arrive there and moves at it in the substeps, and it ends the step at the
+## place. `Aim` does not move it. Friction acts against its move, so a kinematic body carries
+## what stands on it and pushes at its own speed. The options `restitution` and
 ## `linear_damping` and `angular_damping` are of the whole world (`Phys.Spec.material` is not
 ## read). No gyroscopic term. The grid wraps in z too.
 ##
@@ -294,7 +296,7 @@ GpuBack(b, p) :: {
 					.concat(grid)
 					.append(slots(2, [Params(0), Cur(stream_body), Fixed(stream_shape)].concat(near).append(Fixed(stream_look))))
 					.concat($subs)
-					.append(slots(6, moves.append(Fixed(stream_pose_slots))))
+					.append(slots(6, moves.concat([Fixed(stream_drive), Fixed(stream_pose_slots)])))
 					.append(slots(7, [Params(0), Cur(stream_body), Fixed(stream_shape)].concat(near).concat([Fixed(stream_contact), Fixed(stream_event_slots)])))
 			} else {
 				[
@@ -1531,8 +1533,8 @@ expect {
 	go(1) == go(2)
 }
 
-# Friction 0.5: a cube slides down a slope of 40 degrees; on one of 15 degrees it creeps at
-# less than 2 cm/s (8 substeps; the creep is smaller with more substeps).
+# Friction 0.5: a cube slides down a slope of 40 degrees; on one of 15 degrees it stays (less
+# than 1 mm in 1 s).
 slope_run : F32 -> (Phys.Pose, Phys.Pose)
 slope_run = |deg| {
 	a = deg * pi / 180.0
@@ -1558,7 +1560,7 @@ expect {
 	(a1, a2) = slope_run(15.0)
 	(b1, b2) = slope_run(40.0)
 	moved = |p, q| ((q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y)).sqrt()
-	moved(a1, a2) < 0.02 and moved(b1, b2) > 2.0
+	moved(a1, a2) < 0.001 and moved(b1, b2) > 2.0
 }
 
 # A sphere that hits a box off its centre with no gravity sets it turning; the box keeps its
@@ -1715,4 +1717,39 @@ expect {
 	}
 	p = pose_of(view($r), c)
 	close(p.x, 0.54, 0.06) and close(p.z, -0.84, 0.06) and close(p.y, 0.25, 0.01)
+}
+
+# ------------------------------------------------------------ tests: the solve of PG3F
+
+# A kinematic box that a `Place` moves at 1 m/s pushes the sphere in front of it at 1 m/s (it
+# moves to its place in the substeps), and ends each step at the place, to the bit.
+expect {
+	(r0, crate) = add(begin({ ..solid(4), out: { poses: All, velocities: Bool.True } }, opts3), block(Kinematic, at3(-1.0, 0.5, 0.0), 0.5, 0.5, 0.5))
+	(r1, b) = add(r0, ball3(-0.2, 0.3, 0.0, 0.3))
+	(r2, _) = add(r1, floor3)
+	var $r = ticks(r2, 10)
+	var $i = 1.U64
+	while $i <= 40 {
+		x = -1.0 + $i.to_f32() * 0.01 + 0.000123
+		$r = tick($r, |s| s.drive(crate, Place(at3(x, 0.5, 0.0))))
+		$i = $i + 1
+	}
+	s = view($r)
+	v = s.velocity(b) ?? still
+	close(v.vx, 1.0, 0.02) and pose_of(s, crate).x == -1.0 + 40.0 * 0.01 + 0.000123 and pose_of(s, b).x > pose_of(s, crate).x + 0.79
+}
+
+# A cube that falls 1 m flat on the floor with no restitution stays down: the 4 points of its
+# face are solved together, so no depth is left to push it back up.
+expect close(drop_peak(opts3, block(Dynamic, at3(0.0, 1.5, 0.0), 0.5, 0.5, 0.5)), 0.5, 0.005)
+
+# A sphere that rolls on the floor keeps its speed: its contact point stays below it as it rolls.
+expect {
+	(r0, b) = add(begin({ ..solid(4), out: { poses: All, velocities: Bool.True } }, opts3), ball3(-4.0, 0.5, 0.0, 0.5))
+	(r1, _) = add(r0, floor3)
+	m = 4.0 / 3.0 * pi * 0.125
+	r2 = ticks(tick(ticks(r1, 2), |s| s.drive(b, Kick({ ix: 2.0 * m, iy: 0.0, iz: 0.0 }))), 40)
+	v1 = view(r2).velocity(b) ?? still
+	v2 = view(ticks(r2, 100)).velocity(b) ?? still
+	v1.vx > 1.3 and close(v2.vx, v1.vx, 0.005) and close(pose_of(view(r2), b).y, 0.5, 0.001)
 }
