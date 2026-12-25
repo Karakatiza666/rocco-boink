@@ -90,4 +90,17 @@ MUTANTS = [
     # Late.gate_view
     ("a replay reads the newest view", "Late.roc", "late.pass(v, True)", "late.pass(v, False)"),
     ("can_run_view ignores a pending answer", "Late.roc", "late.settled_upto() >= v or", "Bool.True or"),
+    # Store.roc: the 3D track (RD3a)
+    ("snapshot3 keeps the old pose", "Store.roc", "$prev3 = $prev3.set($i, pose) ?? []", "$prev3 = $prev3"),
+    ("spawn3 in a new slot has no start pose", "Store.roc", "prev3: prev3.append(pose),\n\t\t\t\t\t\tslot_of: slot_of.append(slot),\n\t\t\t\t\t\tdense_of: dense_of.append(dense),", "prev3,\n\t\t\t\t\t\tslot_of: slot_of.append(slot),\n\t\t\t\t\t\tdense_of: dense_of.append(dense),"),
+    ("spawn3 in a freed slot has no start pose", "Store.roc", "prev3: prev3.append(pose),\n\t\t\t\t\t\tslot_of: slot_of.append(slot),\n\t\t\t\t\t\tdense_of: dense_of.set(", "prev3,\n\t\t\t\t\t\tslot_of: slot_of.append(slot),\n\t\t\t\t\t\tdense_of: dense_of.set("),
+    ("remove leaves the 3D start pose of the dead", "Store.roc", "prev3: pop(prev3.swap(i, last) ?? []),", "prev3: pop(prev3),"),
+    ("fold_poses3 draws at the pose now", "Store.roc", "before = s.prev3.get($i) ?? now", "before = now"),
+    ("nlerp takes the long way", "Store.roc", "k = if (d < 0) -1.F32 else 1.F32", "k = 1.F32"),
+    ("nlerp is not normalized", "Store.roc", "qx: qx / len, qy: qy / len, qz: qz / len, qw: qw / len }", "qx, qy, qz, qw }"),
+    ("the 3D position is not mixed", "Store.roc", "{ x: mix(a.x, b.x, t), y: mix(a.y, b.y, t), z: mix(a.z, b.z, t), qx: qx / len", "{ x: b.x, y: mix(a.y, b.y, t), z: mix(a.z, b.z, t), qx: qx / len"),
+    ("spawn3 gives a reused slot generation 0", "Store.roc", "id = { slot, gen: gens.get(slot.to_u64()) ?? 0 }", "id = { slot, gen: 0 }"),
+    # Game.roc: 3D stores
+    ("store3 keeps no start poses", "Game.roc", "snap: |w| (lens.over)(w, |s| s.snapshot3()),", "snap: |w| w,"),
+    ("store3 does not sweep", "Game.roc", "\t\tsnap: |w| (lens.over)(w, |s| s.snapshot3()),\n\t\tsweep: |w| (lens.over)(w, |s| s.sweep()),", "\t\tsnap: |w| (lens.over)(w, |s| s.snapshot3()),\n\t\tsweep: |w| w,"),
 ]

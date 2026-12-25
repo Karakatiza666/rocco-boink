@@ -1,8 +1,9 @@
-## rb-draw: the draw encoder of rocco-boink (`Pen`), sprite batches (`Draw`) and the sprite
-## pipeline with its shader and a generated atlas (`Sprites`).
+## rb-draw: the draw encoder of rocco-boink (`Pen`), sprite batches (`Draw`), the sprite
+## pipeline with its shader and a generated atlas (`Sprites`), and lit meshes in 3D (`Solid`).
 package
-	[Draw, Pen, Sprites]
+	[Draw, Pen, Solid, Sprites]
 	{
+		math: "../rocco-math/main.roc",
 		rb: "../rb-core/main.roc",
 		roc: "nightly-2026-12-16-0107675",
 	}

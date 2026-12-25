@@ -24,9 +24,9 @@ that uses `rb-input` must name the same `core` (`.tmp/roc-boink/packages/core/ma
 
 | Package | Contents |
 | --- | --- |
-| `rb-core` | entity stores (`Store`), the fixed-step game spec (`Game`), the latency rules (`Late`) |
+| `rb-core` | entity stores (`Store`, with a track of 3D poses), the fixed-step game spec (`Game`), the latency rules (`Late`) |
 | `rocco-math` | vectors, quaternions, poses, matrices, a camera with its culling planes, std140 packers, and `sin`, `cos`, `atan2`, `sqrt` with the same bits on every target |
-| `rb-draw` | the draw encoder (`Pen`), sprite batches (`Draw`), the sprite pipeline (`Sprites`) |
+| `rb-draw` | the draw encoder (`Pen`), sprite batches (`Draw`), the sprite pipeline (`Sprites`), lit meshes in 3D with a depth texture (`Solid`) |
 | `rb-phys` | one physics API for every backend: `Sim`, the wire format, admission, queries against kept views, snapshots, the state hash (no backend) |
 | `rb-phys-cpu` | the CPU backend of `rb-phys`: a 3D world of spheres, boxes, capsules and static meshes, with characters, bullets, history, corrections, the `Inline` backend and the `Golden` scene with its state hashes |
 | `rb-phys-worker` | the default backend of `rb-phys`: `Port`, which runs the CPU world in a Worker service, and `Service`, the code of that service |
@@ -48,7 +48,7 @@ Each folder holds one package. Its `main.roc` is the entry point. The four packa
 built yet (`rb-assets`, `rb-author`, `rb-lint`, `rb-sound`) hold only a `README.md` that says so. `examples/rocks` is the first game (its README says how to run
 it). `examples/sparks` shows `rb-particles`; `examples/pile` is a game with physics.
 `examples/prophunt` is a prop hunt with local play, lockstep peers, a server and a client, and
-an effects world on the GPU.
+an effects world on the GPU. `examples/solid` shows the 3D meshes of `Solid`.
 
 ## Use
 
@@ -63,7 +63,8 @@ package; `python3 -I tests/mutants.py rb-phys` runs one package),
 `python3 -I tests/p5/run.py` (a user package cannot call the engine methods of `Pen`), `tests/encoder`
 (the words of `Draw` records equal the words of core `Encoder` for the same records, in `roc test`), and
 `naga` on every committed `.wgsl` file. A second job builds the web host of the pinned roc-boink
-checkout and runs `tests/b0/run.sh .tmp/roc-boink 2000` (the pass criteria of `examples/rocks`).
+checkout and runs `tests/b0/run.sh .tmp/roc-boink 2000` (the pass criteria of `examples/rocks`),
+`tests/prophunt/run.sh` and `tests/solid/run.sh` (the depth test of `examples/solid`).
 Run `scripts/fetch-roc-boink.sh` before the checks on your machine. For `tests/b0/run.sh`, run
 `scripts/fetch-tools.sh` and `zig build -Droc=tools/roc/roc host` in the checkout first.
 

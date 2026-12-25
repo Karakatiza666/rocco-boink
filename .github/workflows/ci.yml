@@ -81,6 +81,8 @@ jobs:
         run: ROC="$PWD/.tmp/roc-boink/tools/roc/roc" timeout 590 tests/b0/run.sh .tmp/roc-boink 2000
       - name: The checks of examples/prophunt
         run: ROC="$PWD/.tmp/roc-boink/tools/roc/roc" timeout 590 tests/prophunt/run.sh .tmp/roc-boink 1200
+      - name: The checks of examples/solid (depth test, draws, allocations)
+        run: ROC="$PWD/.tmp/roc-boink/tools/roc/roc" timeout 590 tests/solid/run.sh .tmp/roc-boink 2000
   naga:
     runs-on: ubuntu-latest
     timeout-minutes: 30

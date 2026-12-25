@@ -134,6 +134,37 @@ Pen :: { bytes : List(U8), open : U64, count : U32, limit : U32, batches : List(
 		{ bytes: $out |> word(0x0102 + 65536), open, count, limit, batches }
 	}
 
+	## Engine: one word (for the records of `Solid`).
+	put : Pen, Key, U32 -> Pen
+	put = |pen, _key, w| {
+		{ bytes, open, count, limit, batches } = pen
+		{ bytes: bytes |> word(w), open, count, limit, batches }
+	}
+
+	## Engine: open a `WriteBuffer` (in the long form) at byte `offset` of `buffer`. The words
+	## put after it are its data, until `close_write`.
+	open_write : Pen, Key, U64, U64 -> Pen
+	open_write = |pen, _key, buffer, offset| {
+		{ bytes, open: _, count, limit, batches } = pen
+		at = bytes.len()
+		{
+			bytes: bytes |> word(0x0201) |> word(6) |> word(buffer.to_u32_wrap()) |> word(offset.to_u32_wrap()) |> word((offset // 4294967296).to_u32_wrap()) |> word(0),
+			open: at,
+			count,
+			limit,
+			batches,
+		}
+	}
+
+	## Engine: close the write that `open_write` opened: patch its length and byte count from
+	## the words after it.
+	close_write : Pen, Key -> Pen
+	close_write = |pen, _key| {
+		{ bytes, open, count, limit, batches } = pen
+		data = (bytes.len() - open - 24).to_u32_wrap()
+		{ bytes: bytes |> patch(open + 4, 6 + data // 4) |> patch(open + 20, data), open: 0, count, limit, batches }
+	}
+
 	## `Post` (0x0601): the bytes for the service of port `port`, with the number `stamp`. A
 	## physics world in a Worker uses it (`Sim.seal`).
 	post : Pen, U32, U64, List(U8) -> Pen
@@ -284,3 +315,8 @@ expect {
 	short = Pen.new(k, 64).post(1, 1, List.repeat(0, 262120)).commands(k)
 	words(short.sublist({ start: 4, len: 4 })) == [0xFFFF_0601]
 }
+
+# The words of `Solid`: a write opened, two words, closed; then one word more.
+expect words(Pen.new(k, 64).open_write(k, 7, 0x1_0000_0030).put(k, 5).put(k, 6).close_write(k).put(k, 9).commands(k)) == [1, 0x0201, 8, 7, 0x30, 1, 8, 5, 6, 9]
+
+expect words(Pen.new(k, 64).open_write(k, 7, 0).close_write(k).commands(k)) == [1, 0x0201, 6, 7, 0, 0, 0]

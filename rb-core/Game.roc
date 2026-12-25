@@ -78,6 +78,15 @@ Game :: [].{
 		count: |w| (lens.get)(w).len(),
 	}
 
+	## A store of entities in 3D (`pose3`), as `store`: its start poses are the 3D poses.
+	store3 : Str, Game.Lens(w, Store(e)) -> Game.Part(w) where [e.pose3 : e -> Store.Pose3, e.alive : e -> Bool]
+	store3 = |name, lens| {
+		name,
+		snap: |w| (lens.over)(w, |s| s.snapshot3()),
+		sweep: |w| (lens.over)(w, |s| s.sweep()),
+		count: |w| (lens.get)(w).len(),
+	}
+
 	## Run `f` on each entity of the store that `lens` names, in each fixed step.
 	system : Game.Lens(w, Store(e)), (e, Game.Ctx(i) -> e) -> Game.Sys(w, i)
 	system = |lens, f| { run: |w, ctx| (lens.over)(w, |s| s.each(ctx, f)) }
@@ -95,6 +104,17 @@ Game :: [].{
 			w,
 			|s| {
 				(s2, _) = s.spawn(item)
+				s2
+			},
+		)
+
+	## Append an entity in 3D (`Store.spawn3`) to the store that `lens` names, as `spawn`.
+	spawn3 : w, Game.Lens(w, Store(e)), e -> w where [e.pose3 : e -> Store.Pose3]
+	spawn3 = |w, lens, item|
+		(lens.over)(
+			w,
+			|s| {
+				(s2, _) = s.spawn3(item)
 				s2
 			},
 		)
@@ -572,4 +592,49 @@ expect {
 		(Game.steps(g), asked, g.user.presses)
 	}
 	[2, 3, 4, 5, 6].map(ran) == [(1, 2, 0), (2, 3, 1), (3, 4, 2), (4, 5, 3), (5, 6, 4)]
+}
+
+# ------------------------------------------------------------ 3D
+
+Orb := { z : F32, v : F32 }.{
+	pose3 : Orb -> Store.Pose3
+	pose3 = |o| { x: 0, y: 0, z: o.z, qx: 0, qy: 0, qz: 0, qw: 1 }
+
+	alive : Orb -> Bool
+	alive = |o| o.z < 3
+
+	fall : Orb, Game.Ctx(Bool) -> Orb
+	fall = |o, c| { ..o, z: o.z + o.v * c.dt }
+}
+
+W3 : { orbs : Store(Orb), n : U64 }
+
+orbs : Game.Lens(W3, Store(Orb))
+orbs = { get: |w| w.orbs, over: |w, f| { ..w, orbs: f(w.orbs) } }
+
+spec3 : Game.Spec(W3, Bool)
+spec3 = {
+	step_ns: 10000000,
+	max_steps: 3,
+	stores: [Game.store3("orbs", orbs)],
+	systems: [Game.system(orbs, Orb.fall)],
+	huds: [],
+	react: |w, _c| if (w.n == 0) { ..Game.spawn3(w, orbs, { z: 0, v: 100 }), n: 1 } else w,
+	merge: |a, b| a or b,
+}
+
+# The 3D store keeps its start poses in each step: the draw is between the last two steps.
+expect {
+	g0 = Game.start(spec3, { orbs: Store.with_capacity3(4), n: 0 })
+	g = [1000, 1010, 1020, 1035].fold(g0, |acc, t| Game.step(spec3, acc, { now_ns: t * 1000000, first: False, later: False }))
+	zs = g.user.orbs.fold_poses3(Game.alpha(g), [], |l, _o, p| l.append(p.z))
+	Game.alpha(g) == 0.5 and zs == [1.5] and Game.labels(spec3) == ["user.orbs"]
+}
+
+# The sweep of a 3D store: the orb at z 3 is gone after the step that took it there.
+expect {
+	g0 = Game.start(spec3, { orbs: Store.with_capacity3(4), n: 0 })
+	g = [1000, 1010, 1020, 1030, 1035].fold(g0, |acc, t| Game.step(spec3, acc, { now_ns: t * 1000000, first: False, later: False }))
+	g2 = Game.step(spec3, g, { now_ns: 1040 * 1000000, first: False, later: False })
+	g.user.orbs.len() == 1 and g2.user.orbs.len() == 0
 }
