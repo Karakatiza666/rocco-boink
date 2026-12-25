@@ -52,7 +52,8 @@ an effects world on the GPU.
 ## Checks
 
 CI runs `roc check` and `roc test` of each package on the Roc nightly in `.roc-version`,
-`python3 -I tests/mutants.py` (each listed edit of a package must fail a test),
+`python3 -I tests/mutants.py` (each edit listed in `tests/mutants/<package>.py` must fail a test of its
+package; `python3 -I tests/mutants.py rb-phys` runs one package),
 `python3 -I tests/p5/run.py` (a user package cannot call the engine methods of `Pen`), and
 `naga` on every committed `.wgsl` file. A second job builds the web host of the pinned roc-boink
 checkout and runs `tests/b0/run.sh .tmp/roc-boink 2000` (the pass criteria of `examples/rocks`).

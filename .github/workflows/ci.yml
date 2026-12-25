@@ -1,6 +1,7 @@
 # roc check and roc test of each package on the pinned Roc nightly (.roc-version), the mutants of
-# tests/mutants.py, the engine token check (tests/p5), tests/b0 on a web host built from the
-# pinned roc-boink commit (.roc-boink-version), and naga on every committed .wgsl file.
+# tests/mutants/ (run by tests/mutants.py), the engine token check (tests/p5), tests/b0 on a web
+# host built from the pinned roc-boink commit (.roc-boink-version), and naga on every committed
+# .wgsl file.
 name: ci
 on:
   push:
