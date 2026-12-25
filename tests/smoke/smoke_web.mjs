@@ -112,7 +112,8 @@ const more = async (n) => {
   return until(async () => (await turns()) >= t + n, n * 200 + 30000);
 };
 
-check(await until(async () => (await turns()) > 120, 180000), `120 turns of warm-up (hud "${await text('hud')}", note "${await text('note')}")`);
+// The first turns draw nothing: the pipelines compile. The warm-up counts from the first draw.
+check(await until(() => page.evaluate(() => (window.boinkFrames?.length ?? 0) > 120), 180000), `120 drawn frames of warm-up (hud "${await text('hud')}", note "${await text('note')}")`);
 await page.evaluate(() => window.probeStats(100));
 await page.evaluate(() => Object.assign(window.probe, { on: true, list: [], places: new Set() }));
 const t0 = Date.now();
