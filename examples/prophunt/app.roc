@@ -168,9 +168,6 @@ Stats : {
 	compared : U64,
 	different : U64,
 	net_holds : U64,
-	# The HUD copies, set in the seal: a label changes only in a frame that runs a step.
-	shown_net_holds : U64,
-	holds : U64,
 	lost : U64,
 	contacts : U64,
 	sparks : U64,
@@ -656,7 +653,7 @@ seal = |w, pen, mail, events| {
 	(b1, list2) = if (g.mode == Lockstep or serving) Link.seal(b, list1, mail.mail) else (b, list1)
 	(fx4, list3, found) = Link.fx(fx3, list2, mail.readbacks, events)
 	debris1 = if (hit) (debris + burst_size) % debris_count else debris
-	stats1 = { ..stats, bursts: if (hit) stats.bursts + 1 else stats.bursts, mirrors: mirror1.count(), fx_gpu: if (fx4.caps().determinism == Device) 1 else 0, fx_steps: fx4.now(), shown_net_holds: stats.net_holds, holds: a1.hold_count() + b1.hold_count() }
+	stats1 = { ..stats, bursts: if (hit) stats.bursts + 1 else stats.bursts, mirrors: mirror1.count(), fx_gpu: if (fx4.caps().determinism == Device) 1 else 0, fx_steps: fx4.now() }
 	({ phys: { ports, armed, a: a1, b: b1, fx: fx4, mirror: mirror1, filled: True, serving, debris: debris1, list: list3 }, game: g, stats: stats1, things: t, bits: bt }, pen, found)
 }
 
@@ -714,6 +711,10 @@ mode_code = |mode|
 		Server => 3
 	}
 
+# The steps that the gameplay worlds held.
+hold_total : Worlds -> U64
+hold_total = |p| p.a.hold_count() + p.b.hold_count()
+
 spec : Game.Spec(W, Actions(Act))
 spec = {
 	step_ns: 16666667,
@@ -731,9 +732,9 @@ spec = {
 		Game.hud("servershots", |w| w.game.score_b.shots),
 		Game.hud("compared", hud_of(|s| s.compared)),
 		Game.hud("different", hud_of(|s| s.different)),
-		Game.hud("netholds", hud_of(|s| s.shown_net_holds)),
+		Game.hud("netholds", hud_of(|s| s.net_holds)),
 		Game.hud("lost", hud_of(|s| s.lost)),
-		Game.hud("holds", hud_of(|s| s.holds)),
+		Game.hud("holds", |w| hold_total(w.phys)),
 		Game.hud("contacts", hud_of(|s| s.contacts)),
 		Game.hud("sparks", hud_of(|s| s.sparks)),
 		Game.hud("bursts", hud_of(|s| s.bursts)),
@@ -801,7 +802,7 @@ init! = |_flags, ctx| {
 			predicted: List.repeat(empty_seen, ring),
 			last_pad: Hunt.idle,
 		},
-		stats: { compared: 0, different: 0, net_holds: 0, shown_net_holds: 0, holds: 0, lost: 0, contacts: 0, sparks: 0, snapshots: 0, corrections: 0, err_mm: 0, hider_err_mm: 0, late_inputs: 0, bursts: 0, mirrors: 0, fx_gpu: 0, fx_steps: 0 },
+		stats: { compared: 0, different: 0, net_holds: 0, lost: 0, contacts: 0, sparks: 0, snapshots: 0, corrections: 0, err_mm: 0, hider_err_mm: 0, late_inputs: 0, bursts: 0, mirrors: 0, fx_gpu: 0, fx_steps: 0 },
 		things: spawn_things(Store.with_capacity(Hunt.specs.len()), 3),
 		bits: spawn_bits(Store.with_capacity(debris_count + decor_count), 0),
 	}
@@ -954,9 +955,9 @@ view =
 					number("servershots", |m| "servershots ${m.play.loop.game.user.game.score_b.shots.to_str()} "),
 					number("compared", |m| "compared ${m.play.loop.game.user.stats.compared.to_str()} "),
 					number("different", |m| "different ${m.play.loop.game.user.stats.different.to_str()} "),
-					number("netholds", |m| "netholds ${m.play.loop.game.user.stats.shown_net_holds.to_str()} "),
+					number("netholds", |m| "netholds ${m.play.loop.game.user.stats.net_holds.to_str()} "),
 					number("lost", |m| "lost ${m.play.loop.game.user.stats.lost.to_str()} "),
-					number("holds", |m| "holds ${m.play.loop.game.user.stats.holds.to_str()} "),
+					number("holds", |m| "holds ${hold_total(m.play.loop.game.user.phys).to_str()} "),
 					number("contacts", |m| "contacts ${m.play.loop.game.user.stats.contacts.to_str()} "),
 					number("sparks", |m| "sparks ${m.play.loop.game.user.stats.sparks.to_str()} "),
 					number("bursts", |m| "bursts ${m.play.loop.game.user.stats.bursts.to_str()} "),

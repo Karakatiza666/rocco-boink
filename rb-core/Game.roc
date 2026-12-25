@@ -69,7 +69,7 @@ Game :: [].{
 	Input(i) : { now_ns : U64, first : i, later : i }
 
 	## The store that `lens` names, with the label `user.<name>`. Its bit is set after each frame
-	## that ran a step while the store had entities or changed its count.
+	## that changed its count, and each frame that ran a step while the store had entities.
 	store : Str, Game.Lens(w, Store(e)) -> Game.Part(w) where [e.pose : e -> Store.Pose, e.alive : e -> Bool]
 	store = |name, lens| {
 		name,
@@ -82,7 +82,8 @@ Game :: [].{
 	system : Game.Lens(w, Store(e)), (e, Game.Ctx(i) -> e) -> Game.Sys(w, i)
 	system = |lens, f| { run: |w, ctx| (lens.over)(w, |s| s.each(ctx, f)) }
 
-	## A HUD number with the label `user.<name>`: its bit is set when the number changes.
+	## A HUD number with the label `user.<name>`: its bit is set in the first frame that sees
+	## a new number, also a frame that runs no step.
 	hud : Str, (w -> U64) -> Game.Hud(w)
 	hud = |name, read| { name, read }
 
@@ -157,7 +158,7 @@ Game :: [].{
 		dt = step_ns.to_f32() / 1000000000
 		(w_end, s_end, ran) = step_1(spec, user, extra, hooks, { dt, done, n, first, later: input.later })
 		owed = rest + (n - ran) * step_ns
-		(counts2, store_bits) = count_bits(spec.stores, w_end, counts)
+		(counts2, store_bits) = count_bits(spec.stores, w_end, counts, ran > 0)
 		(huds2, hud_bits) = hud_bits_of(spec.huds, w_end, huds, spec.stores.len())
 		(
 			{
@@ -173,7 +174,7 @@ Game :: [].{
 					alpha: if (step_ns == 0) 0 else if (ran < n) 1 else rest.to_f32() / step_ns.to_f32(),
 					counts: counts2,
 					huds: huds2,
-					changed: if (ran == 0) 0 else store_bits.bitwise_or(hud_bits),
+					changed: store_bits.bitwise_or(hud_bits),
 				},
 			},
 			s_end,
@@ -304,15 +305,15 @@ fixed_step = |spec, user, extra, ctx, hooks| {
 put : List(U64), U64, U64 -> List(U64)
 put = |l, i, v| if (i < l.len()) (l.set(i, v) ?? []) else l.append(v)
 
-# The bit of each store that has entities or changed its count, and the new counts.
-count_bits : List(Game.Part(w)), w, List(U64) -> (List(U64), U64)
-count_bits = |parts, w, counts| {
+# The bit of each store that changed its count, or has entities after a step, and the new counts.
+count_bits : List(Game.Part(w)), w, List(U64), Bool -> (List(U64), U64)
+count_bits = |parts, w, counts, stepped| {
 	var $counts = counts
 	var $bits = 0.U64
 	var $i = 0.U64
 	for p in parts {
 		c = (p.count)(w)
-		if c > 0 or c != ($counts.get($i) ?? 0) {
+		if (stepped and c > 0) or c != ($counts.get($i) ?? 0) {
 			$bits = $bits.bitwise_or(bit($i))
 		}
 		$counts = put($counts, $i, c)
@@ -467,6 +468,26 @@ expect {
 expect {
 	g0 = frames([1000, 1030])
 	Game.changed(Game.step(test_spec, g0, { now_ns: 1030000001, first: True, later: True })) == 0
+}
+
+# A frame with no step reports each HUD number that changed since the last frame (presses,
+# bit 2) and each store that changed its count (other, bit 1), once.
+expect {
+	g0 = frames([1000, 1030])
+	user = Game.spawn({ ..g0.user, presses: 7 }, other, { x: 0, v: 0, life: 9 })
+	g1 = Game.step(test_spec, { ..g0, user }, { now_ns: 1030000001, first: False, later: False })
+	g2 = Game.step(test_spec, g1, { now_ns: 1030000002, first: False, later: False })
+	Game.steps(g1) == 0 and Game.changed(g1) == 0b0110 and Game.changed(g2) == 0
+}
+
+# A frame with no step and no change, held or not, reports none, also with entities in a store.
+expect {
+	g0 = frames([1000, 1010])
+	g = Game.step(test_spec, g0, { now_ns: 1010000001, first: False, later: False })
+	held : Game.Hooks(W, Bool, {})
+	held = { ready: |w, s| (w, s, False), before: |w, s, _| (w, s), after: |w, s, _| (w, s) }
+	(g2, _) = Game.step_with(test_spec, g, { now_ns: 1030000000, first: False, later: False }, {}, held)
+	g.user.balls.len() == 2 and Game.steps(g) == 0 and Game.changed(g) == 0 and Game.steps(g2) == 0 and Game.changed(g2) == 0
 }
 
 # Past label 62, every label is bit 63.
