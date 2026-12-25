@@ -13,7 +13,7 @@ import Src
 ##
 ## The GPU world needs its own `Options.tag` (the tag of its readbacks): two GPU worlds with one
 ## tag take each other's results. The app gives each one a tag of its own.
-Auto(b, p) :: [OnGpu(GpuBack(b, p)), OnWorker(Port), OnMain(Inline)].{
+Auto(b, p) :: { on : [OnGpu, OnWorker, OnMain], gpu : Try(GpuBack(b, p), [Unused]), port : Try(Port, [Unused]), main : Inline }.{
 
 	## The backend that `Choose` picks, built from the worlds that loaded. `gpu` and `port` are
 	## the results of the load tasks (`GpuBack.new!`, `Worker.open!` with `Port.new`); a failed
@@ -34,28 +34,30 @@ Auto(b, p) :: [OnGpu(GpuBack(b, p)), OnWorker(Port), OnMain(Inline)].{
 		match Choose.pick(need, host, loads)? {
 			OnGpu =>
 				match gpu {
-					Ok(g) => Ok(OnGpu(g))
+					Ok(g) => Ok({ on: OnGpu, gpu: Ok(g), port: Err(Unused), main })
 					Err(_) => Err(Refused(["gpu: no world was loaded"]))
 				}
 			OnWorker =>
 				match port {
-					Ok(w) => Ok(OnWorker(w))
+					Ok(w) => Ok({ on: OnWorker, gpu: Err(Unused), port: Ok(w), main })
 					Err(_) => Err(Refused(["port: no service was opened"]))
 				}
-			OnMain => Ok(OnMain(main))
+			OnMain => Ok({ on: OnMain, gpu: Err(Unused), port: Err(Unused), main })
 		}
 	}
 
 	## The caps of the arm that runs the world.
 	caps : Auto(b, p) -> Phys.Caps
 	caps = |a|
-		match a {
-			OnGpu(g) => GpuBack.caps(g)
-			OnWorker(w) => Port.caps(w)
-			OnMain(i) => Inline.caps(i)
+		match (a.on, a.gpu, a.port) {
+			(OnGpu, Ok(g), _) => GpuBack.caps(g)
+			(OnWorker, _, Ok(w)) => Port.caps(w)
+			_ => Inline.caps(a.main)
 		}
 
 	## Hand the batch of `step` to the arm (see the backends for the pen methods they use).
+	## The arms are fields of a record, not the payloads of a tag union: a match that took the
+	## inline world out of a tag copied its lists in each step (PHINP2).
 	send : Auto(b, p), e, U64, List(U8) -> (Auto(b, p), e)
 		where [
 			e.write_header : e, b, U64, U32 -> e,
@@ -68,21 +70,31 @@ Auto(b, p) :: [OnGpu(GpuBack(b, p)), OnWorker(Port), OnMain(Inline)].{
 			e.read_buffer : e, b, U64, U32, { tag : U32, stamp : U64 } -> e,
 			e.post : e, U32, U64, List(U8) -> e,
 		]
-	send = |a, pen, step, batch|
-		match a {
-			OnGpu(g) => {
-				(g2, pen2) = GpuBack.send(g, pen, step, batch)
-				(OnGpu(g2), pen2)
+	send = |a, pen, step, batch| {
+		{ on, gpu, port, main } = a
+		match on {
+			OnMain => {
+				(main2, pen2) = Inline.send(main, pen, step, batch)
+				({ on, gpu, port, main: main2 }, pen2)
 			}
-			OnWorker(w) => {
-				(w2, pen2) = Port.send(w, pen, step, batch)
-				(OnWorker(w2), pen2)
-			}
-			OnMain(i) => {
-				(i2, pen2) = Inline.send(i, pen, step, batch)
-				(OnMain(i2), pen2)
-			}
+			OnGpu =>
+				match gpu {
+					Ok(g) => {
+						(g2, pen2) = GpuBack.send(g, pen, step, batch)
+						({ on, gpu: Ok(g2), port, main }, pen2)
+					}
+					Err(_) => ({ on, gpu, port, main }, pen)
+				}
+			OnWorker =>
+				match port {
+					Ok(w) => {
+						(w2, pen2) = Port.send(w, pen, step, batch)
+						({ on, gpu, port: Ok(w2), main }, pen2)
+					}
+					Err(_) => ({ on, gpu, port, main }, pen)
+				}
 		}
+	}
 
 	## Fold the results that arrived for this world. `f` gets each one with the `Src` of its bytes.
 	take : Auto(b, p), m, a, (a, Wire.Arrival, Src(m) -> a) -> (Auto(b, p), a)
@@ -90,21 +102,31 @@ Auto(b, p) :: [OnGpu(GpuBack(b, p)), OnWorker(Port), OnMain(Inline)].{
 			m.fold : m, a, (a, { tag : U32, stamp : U64, frame : U64, status : U32, at : U64, len : U32 } -> a) -> a,
 			m.u32_at : m, U64 -> U32,
 		]
-	take = |a, mail, acc, f|
-		match a {
-			OnGpu(g) => {
-				(g2, acc2) = GpuBack.take(g, mail, acc, |s, arrival, m| f(s, arrival, Src.mail(m)))
-				(OnGpu(g2), acc2)
+	take = |a, mail, acc, f| {
+		{ on, gpu, port, main } = a
+		match on {
+			OnMain => {
+				(main2, acc2) = Inline.take(main, mail, acc, |s, arrival, bytes| f(s, arrival, Src.bytes(bytes)))
+				({ on, gpu, port, main: main2 }, acc2)
 			}
-			OnWorker(w) => {
-				(w2, acc2) = Port.take(w, mail, acc, |s, arrival, m| f(s, arrival, Src.mail(m)))
-				(OnWorker(w2), acc2)
-			}
-			OnMain(i) => {
-				(i2, acc2) = Inline.take(i, mail, acc, |s, arrival, bytes| f(s, arrival, Src.bytes(bytes)))
-				(OnMain(i2), acc2)
-			}
+			OnGpu =>
+				match gpu {
+					Ok(g) => {
+						(g2, acc2) = GpuBack.take(g, mail, acc, |s, arrival, m| f(s, arrival, Src.mail(m)))
+						({ on, gpu: Ok(g2), port, main }, acc2)
+					}
+					Err(_) => ({ on, gpu, port, main }, acc)
+				}
+			OnWorker =>
+				match port {
+					Ok(w) => {
+						(w2, acc2) = Port.take(w, mail, acc, |s, arrival, m| f(s, arrival, Src.mail(m)))
+						({ on, gpu, port: Ok(w2), main }, acc2)
+					}
+					Err(_) => ({ on, gpu, port, main }, acc)
+				}
 		}
+	}
 }
 
 # Tests.

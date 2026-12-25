@@ -1,12 +1,13 @@
 // examples/pile in headless Chromium with WebGPU (SwiftShader), on a check build of the
 // roc-boink web host. Run by tests/pile/run.sh:
-//   node pile_web.mjs <roc-boink checkout> <app.wasm> <frames>
+//   node pile_web.mjs <roc-boink checkout> <app.wasm> <frames> [steps]
 // Checks: the gameplay world in a real Web Worker and the world on the main thread read the
 // same view, hash, events and poses in every step; no result is lost; the mirrors and the
 // cosmetic world run; a turn posts at most once for each step, and a turn with a render pass
 // is a vsync turn; at most 2 allocations a turn (the model box and the reports list of the check
 // host) and the command list keeps its place; no page error. Logged: the steps, the holds and
-// the allocations per turn.
+// the allocations per turn. With [steps] 2 (a build of 2 steps a frame), most drawing turns post
+// 2 times.
 // Exit 1 on a failed check.
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
@@ -14,6 +15,7 @@ import path from 'node:path';
 
 const [boink, wasm] = process.argv.slice(2, 4).map((f) => path.resolve(f));
 const FRAMES = Number(process.argv[4] ?? 2000);
+const STEPS = Number(process.argv[5] ?? 1);
 const { browserEnv } = await import(path.join(boink, 'scripts/browser-env.mjs'));
 const { present } = await import(path.join(boink, 'tests/e2e/gpu_present.mjs'));
 const { chromium } = await import(process.env.PW);
@@ -129,6 +131,7 @@ check(after.contacts > before.contacts, `gameplay contacts (${after.contacts})`)
 check(after.sparks > 0, `cosmetic events (${after.sparks})`);
 check(after.balls === 40 && after.mirrors > 0, `40 balls, with mirrors (${after.balls}, ${after.mirrors})`);
 check(c.list.every((t) => t.posts <= 4), 'at most one post a step in a turn');
+if (STEPS > 1) check(vsync.filter((t) => t.posts >= STEPS).length >= vsync.length * 0.8, `at least 80 % of the drawing turns post ${STEPS} times or more (${vsync.filter((t) => t.posts >= STEPS).length} of ${vsync.length})`);
 check(c.list.every((t) => t.allocs >= 0 && t.allocs <= 2), `at most 2 allocations a turn: the model box and the reports list of the check host (${JSON.stringify(counts(c.list.map((t) => t.allocs)).slice(0, 4))})`);
 check(stats.moved === 0 && stats.shared === 0 && c.places.length === 1, `the command list keeps its pointer and capacity (moved ${stats.moved}, shared ${stats.shared}, places ${c.places.length})`);
 check(workers > 0, `a Web Worker ran (${workers})`);

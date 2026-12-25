@@ -155,7 +155,7 @@ Game :: [].{
 		acc = acc_ns + gap
 		(n, rest) = if (step_ns == 0) (0, 0) else ((acc // step_ns).min(max_steps), acc % step_ns)
 		dt = step_ns.to_f32() / 1000000000
-		(w_end, s_end, ran) = steps_from(spec, user, extra, hooks, { dt, done, n, first, later: input.later }, 0)
+		(w_end, s_end, ran) = step_1(spec, user, extra, hooks, { dt, done, n, first, later: input.later })
 		owed = rest + (n - ran) * step_ns
 		(counts2, store_bits) = count_bits(spec.stores, w_end, counts)
 		(huds2, hud_bits) = hud_bits_of(spec.huds, w_end, huds, spec.stores.len())
@@ -207,8 +207,65 @@ always = |w, s| (w, s, True)
 nothing : w, s, Game.Ctx(i) -> (w, s)
 nothing = |w, s, _| (w, s)
 
-# The owed steps from step k on, as recursion: a `while` loop over `var $w` here copied each list
-# of `w` that a step writes, in every step.
+# The owed steps of a frame. Steps 1 to 4 are each a function of its own, and the steps after
+# them are a recursion: a second call of the same function in a frame (a loop over `var $w`, a
+# recursion, a sequence of calls) copies each list of `w` that a step writes (PHINP2).
+step_1 : Game.Spec(w, i), w, s, Game.Hooks(w, i, s), { dt : F32, done : U64, n : U64, first : i, later : i } -> (w, s, U64)
+step_1 = |spec, w, s, hooks, at|
+	if at.n < 1 {
+		(w, s, 0)
+	} else {
+		(w1, s1, go) = (hooks.ready)(w, s)
+		if go {
+			(w2, s2) = fixed_step(spec, w1, s1, { dt: at.dt, tick: at.done + 1, input: at.first }, hooks)
+			step_2(spec, w2, s2, hooks, at)
+		} else {
+			(w1, s1, 0)
+		}
+	}
+
+step_2 : Game.Spec(w, i), w, s, Game.Hooks(w, i, s), { dt : F32, done : U64, n : U64, first : i, later : i } -> (w, s, U64)
+step_2 = |spec, w, s, hooks, at|
+	if at.n < 2 {
+		(w, s, 1)
+	} else {
+		(w1, s1, go) = (hooks.ready)(w, s)
+		if go {
+			(w2, s2) = fixed_step(spec, w1, s1, { dt: at.dt, tick: at.done + 2, input: at.later }, hooks)
+			step_3(spec, w2, s2, hooks, at)
+		} else {
+			(w1, s1, 1)
+		}
+	}
+
+step_3 : Game.Spec(w, i), w, s, Game.Hooks(w, i, s), { dt : F32, done : U64, n : U64, first : i, later : i } -> (w, s, U64)
+step_3 = |spec, w, s, hooks, at|
+	if at.n < 3 {
+		(w, s, 2)
+	} else {
+		(w1, s1, go) = (hooks.ready)(w, s)
+		if go {
+			(w2, s2) = fixed_step(spec, w1, s1, { dt: at.dt, tick: at.done + 3, input: at.later }, hooks)
+			step_4(spec, w2, s2, hooks, at)
+		} else {
+			(w1, s1, 2)
+		}
+	}
+
+step_4 : Game.Spec(w, i), w, s, Game.Hooks(w, i, s), { dt : F32, done : U64, n : U64, first : i, later : i } -> (w, s, U64)
+step_4 = |spec, w, s, hooks, at|
+	if at.n < 4 {
+		(w, s, 3)
+	} else {
+		(w1, s1, go) = (hooks.ready)(w, s)
+		if go {
+			(w2, s2) = fixed_step(spec, w1, s1, { dt: at.dt, tick: at.done + 4, input: at.later }, hooks)
+			steps_from(spec, w2, s2, hooks, at, 4)
+		} else {
+			(w1, s1, 3)
+		}
+	}
+
 steps_from : Game.Spec(w, i), w, s, Game.Hooks(w, i, s), { dt : F32, done : U64, n : U64, first : i, later : i }, U64 -> (w, s, U64)
 steps_from = |spec, w, s, hooks, at, k|
 	if k >= at.n {
@@ -216,7 +273,7 @@ steps_from = |spec, w, s, hooks, at, k|
 	} else {
 		(w1, s1, go) = (hooks.ready)(w, s)
 		if go {
-			(w2, s2) = fixed_step(spec, w1, s1, { dt: at.dt, tick: at.done + k + 1, input: if (k == 0) at.first else at.later }, hooks)
+			(w2, s2) = fixed_step(spec, w1, s1, { dt: at.dt, tick: at.done + k + 1, input: at.later }, hooks)
 			steps_from(spec, w2, s2, hooks, at, k + 1)
 		} else {
 			(w1, s1, k)
@@ -469,4 +526,29 @@ expect {
 	(g, asked) = Game.step_with(test_spec, g0, { now_ns: 1025000000, first: True, later: False }, 0, once)
 	g2 = Game.step(test_spec, g, { now_ns: 1025000000, first: False, later: False })
 	asked == 2 and Game.steps(g) == 1 and Game.alpha(g) == 1 and Game.steps(g2) == 1 and Game.alpha(g2) == 0.5
+}
+
+# Six steps in one frame (steps 1 to 4 and the steps after them run in other functions): each
+# step has its tick, and only the first gets the press of the frame.
+expect {
+	spec6 : Game.Spec(W, Bool)
+	spec6 = { ..test_spec, max_steps: 6 }
+	g0 = Game.step(spec6, Game.start(spec6, new_game({}).user), { now_ns: 1000000000, first: False, later: False })
+	g = Game.step(spec6, g0, { now_ns: 1065000000, first: True, later: False })
+	Game.steps(g) == 6 and Game.tick(g) == 6 and Game.alpha(g) == 0.5 and g.user.steps == [1, 2, 3, 4, 5, 6] and g.user.presses == 1
+}
+
+# A hold before step k of six: the steps before k run; only the steps after the first get the
+# later input.
+expect {
+	spec6 : Game.Spec(W, Bool)
+	spec6 = { ..test_spec, max_steps: 6 }
+	upto : U64 -> Game.Hooks(W, Bool, U64)
+	upto = |k| { ready: |w, n| (w, n + 1, n + 1 < k), before: |w, n, _| (w, n), after: |w, n, _| (w, n) }
+	g0 = Game.step(spec6, Game.start(spec6, new_game({}).user), { now_ns: 1000000000, first: False, later: False })
+	ran = |k| {
+		(g, asked) = Game.step_with(spec6, g0, { now_ns: 1060000000, first: False, later: True }, 0, upto(k))
+		(Game.steps(g), asked, g.user.presses)
+	}
+	[2, 3, 4, 5, 6].map(ran) == [(1, 2, 0), (2, 3, 1), (3, 4, 2), (4, 5, 3), (5, 6, 4)]
 }

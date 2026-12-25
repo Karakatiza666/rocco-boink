@@ -53,6 +53,6 @@ script. The runs are `local`, `lockstep`, `server` and `nogpu` (local play with 
 | Lockstep | the state hashes of the two peers are equal in every compared step |
 | Server | snapshots come and the client corrects |
 | Effects world | it steps with mirrors, on the GPU (or on the CPU in `nogpu`) |
-| Allocations | at least 95 % of the turns of one step allocate at most 2 times; in `server`, a snapshot turn once more; `nogpu` logs the counts |
-| Command list | it moves only in a turn of more than one step |
+| Allocations | every turn allocates at most 2 times, also a turn of more steps and in `nogpu`; in `server`, a snapshot turn once more |
+| Command list | it stays in its place |
 | Page errors | none |

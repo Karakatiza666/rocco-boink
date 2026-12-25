@@ -7,8 +7,8 @@
 // for each step and world, the command list keeps its place, no page error, and the effects
 // world steps with mirrors of the gameplay bodies (on the GPU, or on the CPU with no WebGPU).
 // Allocations per turn: at most 2 (the model box and the reports list of the check host) in
-// local and lockstep play; in server play the turns that carry a snapshot also allocate, so
-// the run checks that most turns have 2 and logs the rest.
+// every turn, also in a turn of more steps and with the effects world on the CPU; in server
+// play a turn that carries a snapshot allocates once more.
 // lockstep: the hashes of the two peers are compared in every step and never differ.
 // server: snapshots come, the client corrects, and the errors of the prediction are logged.
 // Exit 1 on a failed check.
@@ -185,22 +185,22 @@ check(delta('steps') > TURNS / 3, `steps ran (${delta('steps')})`);
 check(after.lost === 0, `no lost result (${after.lost})`);
 check(delta('shots') > 0, `the hunter shot (${delta('shots')}, found ${delta('found')}, wrong ${delta('wrong')})`);
 check(c.list.every((t) => t.posts <= 8), 'at most one post a step for each world in a turn');
-const movedSingle = single.filter((t) => t.moved > 0).length;
-check(stats.shared === 0 && movedSingle === 0, `the command list moves only in a turn of more steps (moved in ${c.list.filter((t) => t.moved > 0).length} turns, ${movedSingle} of them of one step; shared ${stats.shared}, places ${c.places.length})`);
+const moved = c.list.filter((t) => t.moved > 0).length;
+check(stats.shared === 0 && moved === 0 && c.places.length === 1, `the command list stays in its place, also in a turn of more steps (moved in ${moved} turns; shared ${stats.shared}, places ${c.places.length})`);
 check(workers >= 2, `two Web Workers ran (${workers})`);
 check(errors.length === 0, `no page error (${errors.slice(0, 3).join('; ')})`);
 check(delta('fxsteps') > 0 && after.mirrors > 0, `the effects world steps, with mirrors (${delta('fxsteps')} steps, ${after.mirrors} mirrors, ${delta('bursts')} bursts, ${delta('sparks')} sparks)`);
 if (RUN === 'nogpu') check(after.fxgpu === 0, `with no WebGPU the effects world runs on the CPU (fxgpu ${after.fxgpu})`);
 else check(after.fxgpu === 1 && c.list.some((t) => t.dispatches > 0), `the effects world runs on the GPU (fxgpu ${after.fxgpu})`);
-if (RUN === 'nogpu') {
-  console.log(`INFO the CPU effects world allocates in its step: mean ${(c.list.reduce((s, t) => s + t.allocs, 0) / n).toFixed(1)} a turn`);
-} else if (MODE === 'server') {
+const base = 'the model box and the reports list of the check host';
+if (MODE === 'server') {
   // A snapshot turn allocates the snapshot bytes once.
-  check(singleTwo + delta('snapshots') >= single.length, `a one-step turn allocates at most 2 times, a snapshot turn once more (${singleTwo} of ${single.length}, ${delta('snapshots')} snapshots)`);
+  const over = c.list.filter((t) => t.allocs > 2);
+  check(over.length <= delta('snapshots') && over.every((t) => t.allocs === 3), `a turn allocates at most 2 times (${base}), a snapshot turn once more (${over.length} turns of 3, ${delta('snapshots')} snapshots; ${JSON.stringify(counts(c.list.map((t) => t.allocs)).slice(0, 4))})`);
   check(delta('snapshots') > 0 && delta('corrections') > 0, `snapshots came and the client corrected (${delta('snapshots')} snapshots, ${delta('corrections')} corrections)`);
   check(delta('servershots') > 0, `the server got the shots (${delta('servershots')})`);
 } else {
-  check(singleTwo >= single.length * 0.95, `at least 95 % of the one-step turns allocate at most 2 times: the model box and the reports list of the check host (${singleTwo} of ${single.length}; ${JSON.stringify(counts(single.map((t) => t.allocs)).slice(0, 4))})`);
+  check(two === n, `every turn allocates at most 2 times, also a turn of more steps${RUN === 'nogpu' ? ' and with the effects world on the CPU' : ''}: ${base} (${two} of ${n}; ${JSON.stringify(counts(c.list.map((t) => t.allocs)).slice(0, 4))})`);
 }
 if (MODE === 'lockstep') check(delta('compared') > TURNS / 3 && after.different === 0, `the hashes of the two peers are equal in every step (compared ${delta('compared')}, different ${after.different})`);
 
