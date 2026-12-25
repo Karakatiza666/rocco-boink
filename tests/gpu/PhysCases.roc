@@ -7,7 +7,7 @@ import physgpu.GpuBack
 import Rec
 
 ## The cases of rb-phys-gpu: two 2D and two 3D piles with rays, overlaps and a kinematic pusher,
-## and every 2D scene of rb-phys-conformance.
+## every 2D scene of rb-phys-conformance, and its two 3D scenes with a kinematic body that moves.
 PhysCases :: [].{}
 
 # The drives and asks of one step, on a world after `gate`.
@@ -129,6 +129,10 @@ push_and_ask3 = |sim, step| {
 scene : Scenes.Scene -> Str
 scene = |s| world("scene ${Scenes.name(s)}", Scenes.config(s), Rig.options, Scenes.steps(s), [], |sim, _| Scenes.play(sim, s))
 
+# A 3D scene, with the grid that `Rig` gives it.
+scene3 : Scenes.Scene -> Str
+scene3 = |s| world("scene ${Scenes.name(s)}", Scenes.config(s), Rig.options_of(Scenes.config(s)), Scenes.steps(s), [], |sim, _| Scenes.play(sim, s))
+
 expect {
 	dbg pile("pile 24", 24, 40)
 	dbg pile("pile 60", 60, 20)
@@ -137,5 +141,7 @@ expect {
 	for s in Scenes.flat.concat(Scenes.gaps) {
 		dbg scene(s)
 	}
+	dbg scene3(Crate3)
+	dbg scene3(Carry3)
 	Bool.True
 }

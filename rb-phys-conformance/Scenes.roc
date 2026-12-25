@@ -9,8 +9,9 @@ import phys.Snapshot
 Scenes :: [].{
 
 	## The 2D scenes of `flat` run on every backend; those of `solid` only on the CPU world
-	## (`Inline`, `Port`). `gaps` shows where the GPU world differs from the CPU world today.
-	Scene : [Fall, Drives, Rest, Shove, Touch, Asks, Slots, Pile, Coast, Steer, Solid, Walker, Bullet, Ground, Rewind, Weight, Teleport, Crowd]
+	## (`Inline`, `Port`). `deep` are the 3D scenes with contacts that the GPU world runs too.
+	## `gaps` shows where the GPU world differs from the CPU world today.
+	Scene : [Fall, Drives, Rest, Shove, Touch, Asks, Slots, Pile, Coast, Steer, Solid, Walker, Bullet, Ground, Rewind, Weight, Teleport, Crowd, Heap3, Stack3, Slope3, Move3, Crate3, Queries3, Carry3]
 
 	## The 2D scenes of circles and boxes.
 	flat : List(Scenes.Scene)
@@ -19,6 +20,10 @@ Scenes :: [].{
 	## The scenes that need the CPU world: 3D, characters, bullets, meshes, snapshots.
 	solid : List(Scenes.Scene)
 	solid = [Solid, Walker, Bullet, Ground, Rewind]
+
+	## The 3D scenes of spheres and boxes with contacts: every backend with `D3` runs them.
+	deep : List(Scenes.Scene)
+	deep = [Heap3, Stack3, Slope3, Move3, Crate3, Queries3, Carry3]
 
 	## The known differences of the GPU world: each one is pinned by an expect.
 	gaps : List(Scenes.Scene)
@@ -45,6 +50,13 @@ Scenes :: [].{
 			Steer => "steer"
 			Teleport => "teleport"
 			Crowd => "crowd"
+			Heap3 => "heap3"
+			Stack3 => "stack3"
+			Slope3 => "slope3"
+			Move3 => "move3"
+			Crate3 => "crate3"
+			Queries3 => "queries3"
+			Carry3 => "carry3"
 		}
 
 	## What the scene checks.
@@ -69,6 +81,13 @@ Scenes :: [].{
 			Steer => "Aim does nothing to a kinematic body"
 			Teleport => "Place stops a moving dynamic body; a Kick of the same step stays"
 			Crowd => "the GPU gives one contact per step to the lower slot of a pair"
+			Heap3 => "turned boxes and spheres that fall into a bin stay in it and come to rest"
+			Stack3 => "a stack of cubes stands"
+			Slope3 => "a cube holds on a slope of 15 degrees and slides down one of 40"
+			Move3 => "Place stops a rolling sphere and a sliding box, which then rest at the new pose"
+			Crate3 => "a kinematic box pushes a sphere and a box along the floor"
+			Queries3 => "rays, overlaps and Begin and End events at resting bodies in 3D"
+			Carry3 => "a kinematic slab carries the cube that stands on it"
 		}
 
 	steps : Scenes.Scene -> U64
@@ -89,6 +108,11 @@ Scenes :: [].{
 			Rewind => 24
 			Weight | Coast | Steer | Teleport => 8
 			Crowd => 6
+			Heap3 => 180
+			Stack3 | Move3 => 120
+			Slope3 => 90
+			Crate3 => 60
+			Queries3 | Carry3 => 90
 		}
 
 	## The config of the scene at `Fixed(1)`.
@@ -101,6 +125,7 @@ Scenes :: [].{
 			Drives | Shove | Touch | Asks | Weight | Coast | Steer | Teleport | Crowd => { ..level, gravity: { x: 0.0, y: 0.0, z: 0.0 } }
 			Solid => { ..base, hash_every: 1, history: 16, keep: 4 }
 			Walker | Bullet | Ground => base
+			Heap3 | Stack3 | Slope3 | Move3 | Crate3 | Queries3 | Carry3 => { ..base, gravity: { x: 0.0, y: -10.0, z: 0.0 } }
 			Rewind => { ..base, hash_every: 1, history: 16, keep: 4 }
 		}
 	}
@@ -140,6 +165,13 @@ Scenes :: [].{
 			Steer => steer(s)
 			Teleport => teleport(s)
 			Crowd => crowd(s)
+			Heap3 => heap3(s)
+			Stack3 => stack3(s)
+			Slope3 => slope3(s)
+			Move3 => move3(s)
+			Crate3 => crate3(s)
+			Queries3 => queries3(s)
+			Carry3 => carry3(s)
 		}
 }
 
@@ -467,3 +499,157 @@ crowd = |s|
 	} else {
 		s
 	}
+
+# The 3D scenes. A static box whose top face is the floor y = 0.
+floor3 : Phys.Spec
+floor3 = body3(Static, Box({ hx: 10.0, hy: 1.0, hz: 10.0 }), at(0.0, -1.0, 0.0), Bool.False)
+
+body3 : Phys.Kind, Phys.Shape, Phys.Pose, Bool -> Phys.Spec
+body3 = |kind, shape, pose, report| { kind, shape, material: 0, layer: 1, mask: 1, report, bullet: Bool.False, at: pose }
+
+cube3 : F32, F32, F32, F32 -> Phys.Spec
+cube3 = |x, y, z, h| body3(Dynamic, Box({ hx: h, hy: h, hz: h }), at(x, y, z), Bool.False)
+
+ball3 : F32, F32, F32, F32 -> Phys.Spec
+ball3 = |x, y, z, r| body3(Dynamic, Sphere({ r: r }), at(x, y, z), Bool.False)
+
+# A pose turned about the axis (x, y, z) by the quaternion parts of half the angle.
+turned : Phys.Pose, F32, F32, F32, F32 -> Phys.Pose
+turned = |p, qx, qy, qz, qw| { ..p, qx, qy, qz, qw }
+
+# A bin 3 m by 3 m on the floor, and boxes and spheres that fall into it, some turned.
+heap3 : Sim(b) -> Sim(b)
+heap3 = |s|
+	if s.now() == 1 {
+		side = |x, z, hx, hz| body3(Static, Box({ hx, hy: 1.0, hz }), at(x, 1.0, z), Bool.False)
+		tilt = |spec| { ..spec, at: turned(spec.at, 0.18257419, 0.36514837, 0.0, 0.91287093) }
+		spawn(
+			s,
+			[
+				floor3,
+				side(-1.75, 0.0, 0.25, 2.0),
+				side(1.75, 0.0, 0.25, 2.0),
+				side(0.0, -1.75, 1.5, 0.25),
+				side(0.0, 1.75, 1.5, 0.25),
+				cube3(-0.8, 0.5, -0.6, 0.35),
+				tilt(cube3(0.3, 1.6, 0.4, 0.35)),
+				ball3(0.8, 0.6, -0.7, 0.35),
+				ball3(-0.5, 2.6, 0.5, 0.35),
+				tilt(cube3(0.6, 3.6, -0.2, 0.3)),
+				ball3(-0.1, 4.6, -0.1, 0.3),
+				tilt(cube3(-0.3, 5.6, 0.2, 0.3)),
+				ball3(0.2, 6.6, 0.3, 0.3),
+			],
+		)
+	} else {
+		s
+	}
+
+# Four cubes of side 1 on the floor, each a little to the side of the one below.
+stack3 : Sim(b) -> Sim(b)
+stack3 = |s|
+	if s.now() == 1 {
+		spawn(s, [floor3, cube3(0.0, 0.5, 0.0, 0.5), cube3(0.05, 1.5, 0.02, 0.5), cube3(-0.03, 2.5, -0.02, 0.5), cube3(0.02, 3.5, 0.0, 0.5)])
+	} else {
+		s
+	}
+
+# Two slabs turned about z, far apart on z, each with a cube of side 1 resting on it: the cube
+# of slot 1 at 15 degrees holds (friction 0.5 > tan 15), that of slot 3 at 40 degrees slides.
+slope3 : Sim(b) -> Sim(b)
+slope3 = |s|
+	if s.now() == 1 {
+		slab3 = |z, sn, cs| body3(Static, Box({ hx: 6.0, hy: 0.5, hz: 2.0 }), turned(at(0.0, 0.0, z), 0.0, 0.0, sn, cs), Bool.False)
+		# The centre of the cube is 1 m above that of the slab along its normal (nx, ny).
+		on = |z, nx, ny, sn, cs| body3(Dynamic, Box({ hx: 0.5, hy: 0.5, hz: 0.5 }), turned(at(nx, ny, z), 0.0, 0.0, sn, cs), Bool.False)
+		spawn(
+			s,
+			[
+				slab3(-4.0, 0.13052619, 0.99144486),
+				on(-4.0, -0.25881905, 0.96592583, 0.13052619, 0.99144486),
+				slab3(4.0, 0.34202014, 0.93969262),
+				on(4.0, -0.64278761, 0.76604444, 0.34202014, 0.93969262),
+			],
+		)
+	} else {
+		s
+	}
+
+# A sphere and a box slide on the floor; at step 30 each is placed elsewhere while it moves.
+move3 : Sim(b) -> Sim(b)
+move3 = |s| {
+	step = s.now()
+	if step == 1 {
+		spawn(s, [floor3, ball3(-3.0, 0.5, -2.0, 0.5), cube3(-3.0, 0.5, 2.0, 0.5)])
+	} else if step == 10 {
+		s.drive(nth(1), Kick({ ix: 1.5, iy: 0.0, iz: 0.0 })).drive(nth(2), Kick({ ix: 4.0, iy: 0.0, iz: 0.0 }))
+	} else if step == 30 {
+		s.drive(nth(1), Place(at(3.0, 0.5, -2.0))).drive(nth(2), Place(at(3.0, 1.5, 2.0)))
+	} else {
+		s
+	}
+}
+
+# A kinematic box moves 1 m/s along x for 40 steps into a sphere and a box, then stays.
+crate3 : Sim(b) -> Sim(b)
+crate3 = |s| {
+	step = s.now()
+	if step == 1 {
+		spawn(
+			s,
+			[
+				floor3,
+				body3(Kinematic, Box({ hx: 0.5, hy: 0.5, hz: 1.5 }), at(-1.0, 0.5, 0.0), Bool.False),
+				ball3(0.0, 0.4, -0.8, 0.4),
+				cube3(0.0, 0.4, 0.8, 0.4),
+			],
+		)
+	} else {
+		s.drive(nth(1), Place(at(-1.0 + step.min(40).to_f32() / 60.0, 0.5, 0.0)))
+	}
+}
+
+# A ball that reports falls on a floor and is lifted from it (Begin, End); a turned static box
+# and a resting cube answer rays with dz and overlaps.
+queries3 : Sim(b) -> Sim(b)
+queries3 = |s| {
+	step = s.now()
+	if step == 1 {
+		spawn(
+			s,
+			[
+				floor3,
+				body3(Dynamic, Sphere({ r: 0.4 }), at(-3.0, 0.9, 0.0), Bool.True),
+				body3(Static, Box({ hx: 1.0, hy: 1.0, hz: 1.0 }), turned(at(3.0, 1.0, 0.0), 0.0, 0.25881905, 0.0, 0.96592583), Bool.False),
+				cube3(0.0, 0.5, 3.0, 0.5),
+			],
+		)
+	} else if step == 60 {
+		from = |x, y, z, dx, dy, dz| { what: Ray({ dx, dy, dz, len: 20.0 }), from: at(x, y, z), mask: 1, at: Now }
+		ask_all(
+			s,
+			[
+				from(0.0, 1.0, 0.0, 1.0, 0.0, 0.0),
+				from(0.0, 0.4, -3.0, 0.0, 0.0, 1.0),
+				{ what: Overlap({ r: 0.3 }), from: at(-3.0, 0.9, 0.0), mask: 1, at: Now },
+				from(0.0, 3.0, 0.0, 0.0, 0.0, 1.0),
+			],
+		)
+	} else if step == 70 {
+		s.drive(nth(1), Place(at(-3.0, 3.0, 0.0)))
+	} else {
+		s
+	}
+}
+
+# A kinematic slab, its top at y = 0, moves 1 m/s along x for 60 steps with a cube on it, then
+# stays.
+carry3 : Sim(b) -> Sim(b)
+carry3 = |s| {
+	step = s.now()
+	if step == 1 {
+		spawn(s, [body3(Kinematic, Box({ hx: 3.0, hy: 0.5, hz: 3.0 }), at(0.0, -0.5, 0.0), Bool.False), cube3(0.0, 0.5, 0.0, 0.5)])
+	} else {
+		s.drive(nth(0), Place(at(step.min(61).to_f32() / 60.0 - 1.0 / 60.0, -0.5, 0.0)))
+	}
+}

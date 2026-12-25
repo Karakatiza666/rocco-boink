@@ -5,7 +5,10 @@ import Scenes
 
 ## The conformance expects: `Inline`, `Port` and `Auto` give the same bits; `GpuBack` (on its
 ## CPU executor) agrees with `Inline` within `Compare.tolerance` on the 2D scenes, except for the
-## known differences of `Scenes.gaps`.
+## known differences of `Scenes.gaps`, and on the 3D scenes of `Scenes.deep`, except for the known
+## differences that the expects pin at the end. The 3D scenes run with no restitution and no
+## damping: the CPU world has neither, so the options of the GPU world have no CPU result to
+## compare with.
 Conformance :: [].{}
 
 inline : Scenes.Scene -> Rig.Run
@@ -89,7 +92,7 @@ free_in_3d : Scenes.Scene -> Bool
 free_in_3d = |scene| free_in_3d_with(scene, 8)
 
 # Under gravity the substeps move a body less far than one step does: by g dt^2 (n - 1) / 2n
-# a step for n substeps, 3.5 cm after the 30 steps of Fall at 8 substeps. With 1 substep the
+# a step for n substeps, 3.6 cm after the 30 steps of Fall at 8 substeps. With 1 substep the
 # path is that of the CPU world.
 expect free_in_3d_with(Fall, 1)
 expect {
@@ -104,6 +107,92 @@ expect free_in_3d(Steer)
 expect free_in_3d(Weight)
 expect free_in_3d(Teleport)
 expect free_in_3d(Touch)
+
+# The 3D scenes with contacts: the Worker gives the bits of the CPU world, and `Auto` with a GPU
+# those of `GpuBack`.
+expect Scenes.deep.all(|s| same_in_worker(s))
+expect Scenes.deep.all(|s| auto_is(s, Gpu))
+
+deep_pair : Scenes.Scene -> (Rig.Run, Rig.Run, Bool)
+deep_pair = |scene| {
+	here = inline(scene)
+	there = gpu(scene)
+	(here, there, ran(here, scene) and ran(there, scene))
+}
+
+# Stacks, slopes, asks and a carried cube agree within the contact tolerances, with the same events.
+rigid_on_gpu : Scenes.Scene -> Bool
+rigid_on_gpu = |scene| {
+	(here, there, ok) = deep_pair(scene)
+	ok and Compare.rigid(here.log, there.log) and Compare.same_events(here.log, there.log)
+}
+
+expect rigid_on_gpu(Stack3)
+expect rigid_on_gpu(Slope3)
+expect rigid_on_gpu(Queries3)
+expect rigid_on_gpu(Carry3)
+
+# A pile is chaotic: both keep every body in the bin and bring it nearly to rest.
+heap_ends : Rig.Run -> Bool
+heap_ends = |run| {
+	inside = run.log.all(|seen| seen.bodies.drop_first(5).all(|b| b.pose.x.abs() < 1.5 and b.pose.z.abs() < 1.5 and b.pose.y > 0.2 and b.pose.y < 7.0))
+	settled =
+		run.log.get(run.log.len() - 1).map_ok(
+			|seen| seen.bodies.all(|b| b.pose.y < 1.5 and b.vel.vx * b.vel.vx + b.vel.vy * b.vel.vy + b.vel.vz * b.vel.vz < 0.25),
+		)
+	inside and settled == Ok(Bool.True)
+}
+
+expect {
+	(here, there, ok) = deep_pair(Heap3)
+	ok and heap_ends(here) and heap_ends(there)
+}
+
+# Place on moving bodies: the same path up to the landing of the box, and the same rest.
+expect {
+	(here, there, ok) = deep_pair(Move3)
+	before = |run| run.log.take_first(55)
+	end = |run| run.log.drop_first(run.log.len() - 1)
+	ok and Compare.contact(before(here), before(there)) and Compare.contact(end(here), end(there))
+}
+
+# The kinematic box itself goes to the same poses, and both backends push the two bodies on.
+expect {
+	(here, there, ok) = deep_pair(Crate3)
+	crate = |run| run.log.map(|s| s.bodies.get(1).map_ok(|b| (b.pose.x, b.pose.y, b.pose.z)))
+	ok and crate(here) == crate(there) and x_of(here, 59, 2) > 0.8 and x_of(there, 59, 2) > 0.8 and x_of(there, 59, 3) > 0.6
+}
+
+# What the 3D scenes claim, on the CPU world.
+expect {
+	r = inline(Stack3)
+	near(last(r, 4).y, 3.5, 0.05) and near(last(r, 4).x, 0.02, 0.05)
+}
+
+expect {
+	r = inline(Slope3)
+	near(last(r, 1).x, -0.2588, 0.01) and last(r, 3).x < -2.0
+}
+
+expect {
+	r = inline(Move3)
+	near(last(r, 1).x, 3.0, 0.001) and near(last(r, 2).x, 3.0, 0.05) and near(x_of(r, 28, 2), -2.0, 0.2)
+}
+
+expect {
+	r = inline(Queries3)
+	got = r.log.get(61).map_ok(|s| s.answers.map(|a| is_hit(a))) ?? []
+	got == [Bool.True, Bool.True, Bool.True, Bool.False] and Compare.events(r.log).map(|e| e.kind) == [1, 2]
+}
+
+# The slab stops at x 1, and the cube rode on it (0.5 up, near x 1).
+expect {
+	r = inline(Carry3)
+	near(last(r, 0).x, 1.0, 0.001) and near(last(r, 1).x, 1.0, 0.05) and near(last(r, 1).y, 0.5, 0.01)
+}
+
+x_of : Rig.Run, U64, U32 -> F32
+x_of = |run, step, slot| Compare.pose(run.log, step, slot).map_ok(|p| p.x) ?? -999.0
 
 # A pile is chaotic, so only its bounds are checked, on every backend.
 in_bin : Rig.Run -> Bool
@@ -254,6 +343,51 @@ speed = |run, slot| {
 		Ok(s) => s.bodies.keep_if(|b| b.id // 0x1_0000_0000 == slot.to_u64()).map(|b| b.vel.vx).fold(0.0.F32, |_, v| v)
 		Err(_) => -999.0
 	}
+}
+
+# A cube on a slope of 15 degrees creeps on the GPU world (position-level friction) at about
+# 1.6 cm/s with 8 substeps and half that with 16; on the CPU world it stops.
+creep : Rig.Run -> F32
+creep = |run|
+	match run.log.get(run.log.len() - 1) {
+		Ok(seen) =>
+			match seen.bodies.get(1) {
+				Ok(b) => (b.vel.vx * b.vel.vx + b.vel.vy * b.vel.vy).sqrt()
+				Err(_) => -999.0
+			}
+		Err(_) => -999.0
+	}
+
+expect {
+	p = Rig.plan(Slope3)
+	more = Rig.gpu_with(p, { ..Rig.options_of(p.config), substeps: 16 })
+	eight = creep(gpu(Slope3))
+	sixteen = creep(more)
+	creep(inline(Slope3)) < 0.0001 and eight > 0.012 and eight < 0.02 and sixteen > 0.006 and sixteen < 0.01
+}
+
+# A box that falls flat for 1 m and lands: the CPU world settles; the GPU world throws it back
+# up about 15 cm (the push-out of the depth that one Jacobi turn leaves).
+peak_from : Rig.Run, U64, U32 -> F32
+peak_from = |run, from, slot|
+	run.log.drop_first(from).fold(0.0.F32, |m, seen| seen.bodies.fold(m, |top, b| if (b.id // 0x1_0000_0000 == slot.to_u64()) top.max(b.pose.y) else top))
+
+expect {
+	here = peak_from(inline(Move3), 57, 2)
+	there = peak_from(gpu(Move3), 57, 2)
+	here < 0.51 and there > 0.6 and there < 0.7
+}
+
+# A kinematic box at 1 m/s: the CPU world moves the sphere in front of it at 1 m/s. The GPU world
+# puts the box at its new pose at the start of a step and removes the depth at up to 3 m/s, so
+# the sphere runs ahead at about 2 m/s.
+speed_x : Rig.Run, U64, U64 -> F32
+speed_x = |run, step, index| run.log.get(step).map_ok(|s| s.bodies.get(index).map_ok(|b| b.vel.vx) ?? -999.0) ?? -999.0
+
+expect {
+	here = speed_x(inline(Crate3), 39, 2)
+	there = speed_x(gpu(Crate3), 39, 2)
+	near(here, 1.0, 0.01) and there > 1.6 and there < 2.3
 }
 
 # CPU: a Begin for each ball on the floor. GPU: one, as the floor is the lower slot of both.

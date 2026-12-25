@@ -17,7 +17,7 @@ MUTANTS = [
     ("the gap forgets the depth", "Compare.roc", "[p.x - q.x, p.y - q.y, p.z - q.z]", "[p.x - q.x, p.y - q.y]"),
     ("the gap forgets the speed in depth", "Compare.roc", "a.vel.vy - b.vel.vy, a.vel.vz - b.vel.vz]", "a.vel.vy - b.vel.vy]"),
     ("another body hit has the shape", "Compare.roc", "shape: shape and h.body == o.body }", "shape }"),
-    ("another answer has the shape", "Compare.roc", "{ pos, vel, ask, shape: shape and same }", "{ pos, vel, ask, shape }"),
+    ("another answer has the shape", "Compare.roc", "shape: $g.shape and same }", "shape: $g.shape }"),
     ("another view has the shape", "Compare.roc", "start.shape and x.view == y.view and", "start.shape and"),
     ("another id has the shape", "Compare.roc", "shape: shape and a.id == b.id,", "shape,"),
     ("a wider tolerance", "Compare.roc", "free_pos: 0.001,", "free_pos: 0.002,"),
@@ -28,6 +28,23 @@ MUTANTS = [
     ("contact counts speeds at every step", "Compare.roc", "last.vel <= t.rest_vel", "g.vel <= t.rest_vel"),
     ("events of other kinds are the same", "Compare.roc", "$same and e.kind == f.kind and", "$same and"),
     ("fewer events are the same", "Compare.roc", "var $same = x.len() == y.len()", "var $same = Bool.True"),
+    # The 3D comparisons.
+    ("the gap forgets a turn", "Compare.roc", "turn: largest(turn, [p.qx - sign * q.qx, p.qy - sign * q.qy,", "turn: largest(turn, [p.qx - sign * q.qx,"),
+    ("q and -q are two turns", "Compare.roc", "< 0.0) -1.0 else 1.0", "< 0.0) 1.0 else 1.0"),
+    ("the gap forgets the spin in depth", "Compare.roc", "a.vel.wy - b.vel.wy, a.vel.wz - b.vel.wz]", "a.vel.wy - b.vel.wy]"),
+    ("a wider turn tolerance", "Compare.roc", "turn: 0.03,", "turn: 0.04,"),
+    ("a wider spin tolerance", "Compare.roc", "rest_spin: 0.05,", "rest_spin: 0.06,"),
+    ("rigid ignores the turns", "Compare.roc", "g.turn <= t.turn and last.spin", "last.spin"),
+    ("rigid counts spins at every step", "Compare.roc", "last.spin <= t.rest_spin", "g.spin <= t.rest_spin"),
+    ("rigid ignores the contact bounds", "Compare.roc", "Compare.contact(a, b) and g.turn", "g.turn"),
+    # The 3D scenes.
+    ("the stack is not stacked", "Scenes.roc", "cube3(0.02, 3.5, 0.0, 0.5)", "cube3(2.02, 3.5, 0.0, 0.5)"),
+    ("the steep slope holds", "Scenes.roc", "on(4.0, -0.64278761, 0.76604444, 0.34202014, 0.93969262)", "on(4.0, -20.0, 0.76604444, 0.34202014, 0.93969262)"),
+    ("the placed box keeps its height", "Scenes.roc", "Place(at(3.0, 1.5, 2.0))", "Place(at(3.0, 0.5, 2.0))"),
+    ("the kinematic box stays", "Scenes.roc", "step.min(40).to_f32() / 60.0", "step.min(1).to_f32() / 60.0"),
+    ("the carried cube is off the slab", "Scenes.roc", "cube3(0.0, 0.5, 0.0, 0.5)])", "cube3(5.0, 0.5, 0.0, 0.5)])"),
+    ("the ray misses the box", "Scenes.roc", "from(0.0, 0.4, -3.0, 0.0, 0.0, 1.0),", "from(0.0, 1.4, -3.0, 0.0, 0.0, 1.0),"),
+
     # The fake host.
     ("a lost answer arrives", "Rig.roc", "Posted(a) => Posted({ ..a, status: 11 })", "Posted(a) => Posted(a)"),
     ("a lost readback arrives", "Rig.roc", "Words.set(a.bytes(), 28, 9)", "a.bytes()"),

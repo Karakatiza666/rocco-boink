@@ -71,16 +71,16 @@ Compare :: [].{
 		None
 	}
 
-	## The largest differences between two runs. Turns and angular velocity are left out: the
-	## GPU world does not turn bodies.
-	## `pos`: metres, over x, y and z of every body. `vel`: m/s. `ask`: metres over the point and
+	## The largest differences between two runs.
+	## `pos`: metres, over x, y and z of every body. `vel`: m/s. `turn`: the parts of the rotation
+	## quaternion (q and -q are the same turn). `spin`: rad/s. `ask`: metres over the point and
 	## normal of the answers. `shape`: False when the runs do not have the same steps, views,
 	## bodies and answers (kind and body hit).
-	Gap : { pos : F32, vel : F32, ask : F32, shape : Bool }
+	Gap : { pos : F32, vel : F32, turn : F32, spin : F32, ask : F32, shape : Bool }
 
 	gap : List(Compare.Seen), List(Compare.Seen) -> Compare.Gap
 	gap = |a, b| {
-		var $g = { pos: 0.0, vel: 0.0, ask: 0.0, shape: a.len() == b.len() }
+		var $g = { pos: 0.0, vel: 0.0, turn: 0.0, spin: 0.0, ask: 0.0, shape: a.len() == b.len() }
 		var $i = 0.U64
 		while $i < a.len() {
 			match (a.get($i), b.get($i)) {
@@ -103,8 +103,15 @@ Compare :: [].{
 	## On a GPU (AMD RDNA3, web host) the 2D scenes of `Scenes.flat` differ from the CPU executor
 	## by at most 0.000024 m, 0.0005 m/s and nothing in events and asks, so the same numbers hold
 	## there. A pile of many bodies with contacts is chaotic: two runs can end 0.7 m apart.
-	tolerance : { free_pos : F32, free_vel : F32, contact_pos : F32, rest_vel : F32, ask : F32, event_steps : U64 }
-	tolerance = { free_pos: 0.001, free_vel: 0.01, contact_pos: 0.05, rest_vel: 0.05, ask: 0.001, event_steps: 1 }
+	## `turn` and `rest_spin`: for `D3` scenes with contacts (`rigid`), where bodies turn: the parts
+	## of the quaternion at every step, and rad/s at the last step. In the 3D scenes of
+	## `Scenes.deep` the CPU world and the CPU executor of the GPU world differ by at most 0.024 m
+	## and 0.016 in a turn where they agree at all (stack, slope, rays). Scenes with a kinematic
+	## push or a hard landing differ by more: see the known differences in `Conformance`. The
+	## device differs from the executor by far less (0.000023 m in 2D on a GPU; equal words in 3D on
+	## SwiftShader), so the same numbers hold there.
+	tolerance : { free_pos : F32, free_vel : F32, contact_pos : F32, rest_vel : F32, turn : F32, rest_spin : F32, ask : F32, event_steps : U64 }
+	tolerance = { free_pos: 0.001, free_vel: 0.01, contact_pos: 0.05, rest_vel: 0.05, turn: 0.03, rest_spin: 0.05, ask: 0.001, event_steps: 1 }
 
 	## Two runs of a scene with no solver contact agree.
 	free : List(Compare.Seen), List(Compare.Seen) -> Bool
@@ -121,6 +128,16 @@ Compare :: [].{
 		t = Compare.tolerance
 		last = Compare.gap(a.drop_first(if (a.is_empty()) 0 else a.len() - 1), b.drop_first(if (b.is_empty()) 0 else b.len() - 1))
 		g.shape and g.pos <= t.contact_pos and last.vel <= t.rest_vel and g.ask <= t.ask
+	}
+
+	## Two `D3` runs with contacts agree: `contact`, turns within `turn`, and the angular speeds at
+	## the end within `rest_spin`.
+	rigid : List(Compare.Seen), List(Compare.Seen) -> Bool
+	rigid = |a, b| {
+		g = Compare.gap(a, b)
+		t = Compare.tolerance
+		last = Compare.gap(a.drop_first(if (a.is_empty()) 0 else a.len() - 1), b.drop_first(if (b.is_empty()) 0 else b.len() - 1))
+		Compare.contact(a, b) and g.turn <= t.turn and last.spin <= t.rest_spin
 	}
 
 	## The same events in the same order, each at most `event_steps` steps apart.
@@ -223,12 +240,15 @@ step_gap = |start, x, y| {
 	while $i < x.bodies.len() {
 		match (x.bodies.get($i), y.bodies.get($i)) {
 			(Ok(a), Ok(b)) => {
-				{ pos, vel, ask, shape } = $g
+				{ pos, vel, turn, spin, ask, shape } = $g
 				p = a.pose
 				q = b.pose
+				sign = if (p.qx * q.qx + p.qy * q.qy + p.qz * q.qz + p.qw * q.qw < 0.0) -1.0 else 1.0
 				$g = {
 					pos: largest(pos, [p.x - q.x, p.y - q.y, p.z - q.z]),
 					vel: largest(vel, [a.vel.vx - b.vel.vx, a.vel.vy - b.vel.vy, a.vel.vz - b.vel.vz]),
+					turn: largest(turn, [p.qx - sign * q.qx, p.qy - sign * q.qy, p.qz - sign * q.qz, p.qw - sign * q.qw]),
+					spin: largest(spin, [a.vel.wx - b.vel.wx, a.vel.wy - b.vel.wy, a.vel.wz - b.vel.wz]),
 					ask,
 					shape: shape and a.id == b.id,
 				}
@@ -241,8 +261,8 @@ step_gap = |start, x, y| {
 	while $k < x.answers.len() {
 		match (x.answers.get($k), y.answers.get($k)) {
 			(Ok(Ready(Hit(h))), Ok(Ready(Hit(o)))) => {
-				{ pos, vel, ask, shape } = $g
-				$g = { pos, vel, ask: largest(ask, [h.x - o.x, h.y - o.y, h.z - o.z, h.nx - o.nx, h.ny - o.ny, h.nz - o.nz]), shape: shape and h.body == o.body }
+				{ ask, shape, .. } = $g
+				$g = { ..$g, ask: largest(ask, [h.x - o.x, h.y - o.y, h.z - o.z, h.nx - o.nx, h.ny - o.ny, h.nz - o.nz]), shape: shape and h.body == o.body }
 			}
 			(Ok(a), Ok(b)) => {
 				same =
@@ -252,8 +272,7 @@ step_gap = |start, x, y| {
 						(Ready(Miss), Ready(Miss)) => Bool.True
 						_ => Bool.False
 					}
-				{ pos, vel, ask, shape } = $g
-				$g = { pos, vel, ask, shape: shape and same }
+				$g = { ..$g, shape: $g.shape and same }
 			}
 			_ => {}
 		}
@@ -317,7 +336,7 @@ expect {
 	a = posed(|p| { ..p, x: 0.5, y: -2.0 })
 	b = sped(|v| { ..v, vz: 3.0 })
 	g = Compare.gap([one, one], [a, b])
-	g == { pos: 2.0, vel: 3.0, ask: 0.0, shape: Bool.True }
+	g == { pos: 2.0, vel: 3.0, turn: 0.0, spin: 0.0, ask: 0.0, shape: Bool.True }
 }
 expect Compare.gap([one], [posed(|p| { ..p, z: 4.0 })]).pos == 4.0
 expect Compare.gap([one], [answered(hit(1.25, 0, 0.0), 0)]).ask == 0.25 and Compare.gap([one], [answered(hit(1.0, 0, -0.5), 0)]).ask == 0.5
@@ -341,6 +360,24 @@ expect {
 	Compare.contact([one, one], [fast, one]) and !Compare.contact([one, one], [one, fast])
 }
 expect !Compare.contact([one], [answered(hit(1.002, 0, 0.0), 0)]) and !Compare.contact([one], [{ ..one, view: 2 }])
+
+# Turns and angular speeds: the largest part, and q is the same turn as -q.
+expect {
+	g = Compare.gap([one], [posed(|p| { ..p, qx: 0.5 })])
+	g.turn == 0.5 and g.spin == 0.0
+}
+expect Compare.gap([one], [posed(|p| { ..p, qy: 0.5 })]).turn == 0.5 and Compare.gap([one], [posed(|p| { ..p, qz: 0.5 })]).turn == 0.5 and Compare.gap([one], [posed(|p| { ..p, qw: 0.5 })]).turn == 0.5
+expect Compare.gap([one], [posed(|p| { ..p, qw: -1.0 })]).turn == 0.0
+expect Compare.gap([one], [posed(|p| { ..p, qw: -0.5, qy: -0.25 })]).turn == 0.5
+expect Compare.gap([one], [sped(|v| { ..v, wy: -2.0 })]).spin == 2.0 and Compare.gap([one], [sped(|v| { ..v, wx: 3.0 })]).spin == 3.0 and Compare.gap([one], [sped(|v| { ..v, wz: 4.0 })]).spin == 4.0
+
+# `rigid` is `contact` with the turns; angular speeds count at the last step only.
+expect Compare.rigid([one], [posed(|p| { ..p, qx: 0.029 })]) and !Compare.rigid([one], [posed(|p| { ..p, qx: 0.031 })])
+expect !Compare.rigid([one], [posed(|p| { ..p, x: 0.051 })])
+expect {
+	spinning = sped(|v| { ..v, wy: 0.051 })
+	Compare.rigid([one, one], [spinning, one]) and !Compare.rigid([one, one], [one, spinning])
+}
 
 quiet : Compare.Seen
 quiet = { ..one, events: [] }
