@@ -881,12 +881,17 @@ def run(root, roc, package, mutant):
             return label, "NOT APPLIED", f"old text found {text.count(old)} times in {file}"
         with open(path, "w") as f:
             f.write(text.replace(old, new, 1))
-        cmd = [roc, "test", "--specialize=yes", os.path.join(package, "main.roc")]
-        try:
-            test = subprocess.run(cmd, cwd=work, capture_output=True, text=True, timeout=300)
-        except subprocess.TimeoutExpired:
-            return label, "TIMEOUT", ""
-    out = test.stdout + test.stderr
+        # -j1: nightly-2026-12-16 can segfault when its own threads lower with --specialize=yes.
+        cmd = [roc, "test", "-j1", "--specialize=yes", os.path.join(package, "main.roc")]
+        for attempt in (1, 2):
+            try:
+                test = subprocess.run(cmd, cwd=work, capture_output=True, text=True, timeout=300)
+            except subprocess.TimeoutExpired:
+                return label, "TIMEOUT", ""
+            out = test.stdout + test.stderr
+            if attempt == 2 or "in the Roc compiler" not in out:
+                break
+            print(f"retried     {label} | the Roc compiler crashed", flush=True)
     # A failed expect or a crash, not a mutant that does not compile. Warnings alone also
     # give a non-zero exit, so the exit code does not tell.
     if re.search(r"\b[1-9]\d* compiler error", out):

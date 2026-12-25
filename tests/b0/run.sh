@@ -11,20 +11,16 @@ cd "$root"
 boink=${1:-.tmp/roc-boink}
 frames=${2:-10000}
 mkdir -p .tmp/b0 .tmp/cache
-if [ "$(cd "$boink" && pwd -P)" != "$(cd .tmp/roc-boink 2>/dev/null && pwd -P)" ]; then
-	[ -L .tmp/roc-boink ] || [ ! -e .tmp/roc-boink ] || { echo "b0: remove the directory .tmp/roc-boink first" >&2; exit 2; }
-	ln -sfn "$(cd "$boink" && pwd)" .tmp/roc-boink
-fi
-boink=$(cd .tmp/roc-boink && pwd -P)
+. tests/checkout.sh
+checkout "$boink" b0
 roc=${ROC:-$root/tools/roc/roc}
 [ -d "$boink/platforms/web/targets/wasm32" ] || { echo "b0: $boink has no built web host (zig build host)" >&2; exit 2; }
 export XDG_CACHE_HOME=$root/.tmp/cache
+# -j1: nightly-2026-12-16 can segfault when its threads lower with --specialize=yes.
 for opt in speed dev; do
-	out=$(cd .tmp && "$roc" build --specialize=yes --opt=$opt --target=wasm32 --wasm-stack-size=1048576 --no-cache --output="$root/.tmp/b0/rocks-$opt.wasm" ../examples/rocks/app.roc 2>&1) || true
+	out=$(cd .tmp && "$roc" build -j1 --specialize=yes --opt=$opt --target=wasm32 --wasm-stack-size=1048576 --no-cache --output="$root/.tmp/b0/rocks-$opt.wasm" ../examples/rocks/app.roc 2>&1) || true
 	grep -q '^0 errors and 0 warnings' <<< "$out" || { echo "$out" >&2; echo "b0: the game did not build ($opt)" >&2; exit 1; }
 done
 export PW="$boink/tools/playwright/node_modules/playwright/index.mjs" PLAYWRIGHT_BROWSERS_PATH="$boink/tools/ms-playwright"
-node=$boink/tools/node/bin/node
-[ -x "$node" ] || node=node
 "$node" tests/b0/rocks_web.mjs "$boink" .tmp/b0/rocks-speed.wasm "$frames"
 [ -n "${B0_NO_DEV:-}" ] || "$node" tests/b0/rocks_web.mjs "$boink" .tmp/b0/rocks-dev.wasm 600 dev
