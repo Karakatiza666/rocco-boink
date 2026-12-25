@@ -75,6 +75,36 @@ expect {
 	ran(there, Shove) and Compare.contact(here.log, there.log)
 }
 
+# The same scenes in a D3 world (`Rig.plan3`): the 3D GPU world agrees with the 3D CPU world
+# where no solver acts. The scenes with contacts in 3D are for a later row.
+free_in_3d_with : Scenes.Scene, U32 -> Bool
+free_in_3d_with = |scene, substeps| {
+	p = Rig.plan3(scene)
+	there = Rig.gpu_with(p, { ..Rig.options_of(p.config), substeps })
+	here = Rig.inline(p)
+	ran(there, scene) and Compare.free(here.log, there.log) and Compare.same_events(here.log, there.log)
+}
+
+free_in_3d : Scenes.Scene -> Bool
+free_in_3d = |scene| free_in_3d_with(scene, 8)
+
+# Under gravity the substeps move a body less far than one step does: by g dt^2 (n - 1) / 2n
+# a step for n substeps, 3.5 cm after the 30 steps of Fall at 8 substeps. With 1 substep the
+# path is that of the CPU world.
+expect free_in_3d_with(Fall, 1)
+expect {
+	p = Rig.plan3(Fall)
+	g = Compare.gap(Rig.inline(p).log, Rig.gpu(p).log)
+	g.pos > 0.03 and g.pos < 0.04 and g.vel < Compare.tolerance.free_vel
+}
+expect free_in_3d(Drives)
+expect free_in_3d(Asks)
+expect free_in_3d(Coast)
+expect free_in_3d(Steer)
+expect free_in_3d(Weight)
+expect free_in_3d(Teleport)
+expect free_in_3d(Touch)
+
 # A pile is chaotic, so only its bounds are checked, on every backend.
 in_bin : Rig.Run -> Bool
 in_bin = |run|

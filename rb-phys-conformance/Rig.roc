@@ -30,6 +30,13 @@ Rig :: [].{
 	plan : Scenes.Scene -> Rig.Plan
 	plan = |scene| { config: Scenes.config(scene), scene, delays: [1], lost: [], never: [], steps: Scenes.steps(scene) }
 
+	## A 2D scene played in a `D3` world: the same bodies, which can now move in z and turn.
+	plan3 : Scenes.Scene -> Rig.Plan
+	plan3 = |scene| {
+		p = Rig.plan(scene)
+		{ ..p, config: { ..p.config, dims: D3 } }
+	}
+
 	## The CPU world on the main thread.
 	inline : Rig.Plan -> Rig.Run
 	inline = |p| {
@@ -68,8 +75,12 @@ Rig :: [].{
 
 	## The GPU world on the CPU executor.
 	gpu : Rig.Plan -> Rig.Run
-	gpu = |p| {
-		made = GpuBack.cpu(p.config, options) ?? crash "cpu"
+	gpu = |p| Rig.gpu_with(p, Rig.options_of(p.config))
+
+	## The GPU world on the CPU executor, with these options.
+	gpu_with : Rig.Plan, GpuBack.Options -> Rig.Run
+	gpu_with = |p, opts| {
+		made = GpuBack.cpu(p.config, opts) ?? crash "cpu"
 		sim = Sim.start(p.config, made.back) ?? crash "refused"
 		drive(
 			p,
@@ -88,8 +99,8 @@ Rig :: [].{
 	## The same scene on the arm of `Auto` that `Choose` picks for this host and these loads.
 	auto : Rig.Plan, [Gpu, Worker, Main] -> Rig.Run
 	auto = |p, arm| {
-		# The GPU value is built only for its arm: a 3D scene has no GPU world.
-		made = GpuBack.cpu(if (arm == Gpu) p.config else spare, options) ?? crash "cpu"
+		# The GPU value is built only for its arm.
+		made = GpuBack.cpu(if (arm == Gpu) p.config else spare, Rig.options_of(if (arm == Gpu) p.config else spare)) ?? crash "cpu"
 		backend = chosen(p, arm, made.back)
 		sim = Sim.start(p.config, backend) ?? crash "refused"
 		state = Service.start(Service.start_bytes(Scenes.meshes(p.scene))) ?? crash "no start"
@@ -115,6 +126,11 @@ Rig :: [].{
 	## The options of the GPU world of the suite: 2 m cells in a 16 by 16 grid, 8 iterations.
 	options : GpuBack.Options
 	options = { ..GpuBack.options, cell: 2.0, grid: { w: 16, h: 16 }, iterations: 8 }
+
+	## The options for a config: those of `options`, and in a `D3` world a grid 16 cells deep
+	## with z = 0 at its middle.
+	options_of : Phys.Config -> GpuBack.Options
+	options_of = |config| if (config.dims == D3) { ..Rig.options, depth: 16, origin_z: -16.0 } else Rig.options
 }
 
 port_id : U32

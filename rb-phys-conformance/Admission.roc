@@ -41,7 +41,7 @@ cpu_why = |config| {
 }
 
 gpu_back = |config|
-	match GpuBack.cpu(config, Rig.options) {
+	match GpuBack.cpu(config, Rig.options_of(config)) {
 		Ok(made) => made.back
 		Err(_) => crash "refused plan"
 	}
@@ -72,6 +72,8 @@ expect cpu_why({ ..flat, capacity: 0 }) == [size_reason] and cpu_why({ ..flat, c
 expect gpu_why({ ..flat, capacity: 0 }) == [size_reason] and gpu_why({ ..flat, capacity: 9 }) == [size_reason] and gpu_why({ ..flat, capacity: 8 }) == []
 
 expect gpu_why(cpu_world) == ["dims: the backend is 2D only"]
+# A GPU world built for D3 accepts a D3 world.
+expect why(cpu_world, gpu_back(cpu_world)) == []
 expect cpu_why({ ..flat, history: 65 }) == ["history: above the backend's limit"] and cpu_why({ ..flat, history: 64 }) == []
 expect gpu_why({ ..flat, history: 1 }) == ["history: above the backend's limit"]
 
@@ -166,7 +168,7 @@ refused_plan = |config, options|
 		Err(_) => ["graph"]
 	}
 
-expect refused_plan(cpu_world, Rig.options) == ["dims: the GPU world is 2D only"]
+expect refused_plan(cpu_world, { ..Rig.options, depth: 2 }) == ["depth: at least 3 cells"]
 expect refused_plan({ ..flat, capacity: 0 }, Rig.options) == ["capacity: must be 1 or more"]
 expect refused_plan(flat, { ..Rig.options, grid: { w: 2, h: 3 } }) == ["grid: at least 3 by 3 cells"]
 expect refused_plan(flat, { ..Rig.options, grid: { w: 65536, h: 65536 } }).contains("grid: too many cells")
