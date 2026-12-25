@@ -83,6 +83,7 @@ for name in $order; do
   dir=$stage/src/$name
   mkdir -p "$dir"
   # The sources (modules and the WGSL they import), the license files and package.toml.
+  # bundle() puts every file at the root of the archive, where Talon reads package.toml.
   find "$name" -maxdepth 1 -type f \( -name '*.roc' -o -name '*.wgsl' -o -name LICENSE \) -exec cp {} "$dir/" \;
   [ -f "$dir/LICENSE" ] || cp LICENSE "$dir/"
   cp NOTICE "$name/package.toml" "$dir/"

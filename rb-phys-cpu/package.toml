@@ -1,18 +1,4 @@
-description = "CPU physics world: spheres, boxes, capsules, meshes, characters"
+description = "Deterministic 3D physics on the CPU: bodies, static meshes, characters and bullets"
 tags = ["game", "physics", "collision"]
 license = "UPL-1.0"
 docs = "https://github.com/Karakatiza666/rocconstein/tree/main/rb-phys-cpu"
-examples = '''
-Name the package by its URL in the app header, beside the platform. The URLs are in header.roc and urls.txt of each release.
-
-```roc
-app [Model, main] {
-	pf: platform "<roc-boink-web URL>",
-	core: "<roc-boink-core URL>",
-	cpu: "<rb-phys-cpu URL>",
-}
-
-import cpu.CpuWorld
-import cpu.Inline
-```
-'''

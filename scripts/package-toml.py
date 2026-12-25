@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-# The package.toml of each release bundle: the metadata that the Talon registry shows, in the
-# form of roc-boink's scripts/package-toml.py (its docs/RELEASING.md "package.toml").
+# The package.toml of each release bundle: the metadata that the Talon registry shows, by the
+# rules of roc-talon/talon docs/package-metadata.md, with the stricter ones of this repo (all four
+# keys present, a description of at most 90 characters, no key or value that Talon would drop).
 #   python3 -I scripts/package-toml.py                 check the package.toml of every folder with a main.roc
 #   python3 -I scripts/package-toml.py check FILE...   check each FILE
 #   python3 -I scripts/package-toml.py --self-test     each mutant of a good file must fail
@@ -8,9 +9,12 @@ import glob, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-KEYS = {"description", "tags", "license", "docs", "examples"}
+KEYS = ("description", "tags", "license", "docs")
 DROPPED = {"roc", "roc-lang", "package", "library", "platform"}
+# Talon ignores a file over 16 KiB or with more than 512 bytes "." (registry rule R-MD5).
 MAX_BYTES = 16 * 1024
+MAX_DOTS = 512
+MAX_DESCRIPTION = 90
 REPO = "https://github.com/Karakatiza666/rocconstein/"
 
 
@@ -32,8 +36,10 @@ def slugs(path):
 
 
 def check_docs(url):
-    if not isinstance(url, str) or not re.fullmatch(r"https://[^\s]+", url):
-        return ["docs: not a URL that starts with https://"]
+    if not isinstance(url, str) or not re.fullmatch(r"https://[^\s/?#\x00-\x1f\x7f][^\s\x00-\x1f\x7f]*", url):
+        return ["docs: not a URL that starts with https:// and has a host"]
+    if len(url.encode()) > 500:
+        return ["docs: longer than 500 bytes"]
     m = re.fullmatch(re.escape(REPO) + r"(blob|tree)/main/([^#?]+)(?:#(.+))?", url)
     if not url.startswith(REPO):
         return []
@@ -58,37 +64,34 @@ def check_text(data):
         doc = tomllib.loads(data.decode("utf-8"))
     except (UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
         return [f"not valid TOML: {e}"]
-    bad = [f"unknown key {k!r} (known: {', '.join(sorted(KEYS))})" for k in sorted(set(doc) - KEYS)]
+    if data.count(b".") > MAX_DOTS:
+        return [f"more than {MAX_DOTS} bytes '.'"]
+    bad = [f"unknown key {k!r} (known: {', '.join(KEYS)})" for k in sorted(set(doc) - set(KEYS))]
+    bad += [f"{k}: missing" for k in KEYS if k not in doc]
     if "description" in doc:
         d = doc["description"]
-        if not isinstance(d, str) or not 1 <= len(d) <= 90:
-            bad.append("description: not a string of 1 to 90 characters")
-        elif d != d.strip() or re.search(r"[\x00-\x1f\x7f`*]", d):
-            bad.append("description: not one line of plain text (no newline, control character, backtick, star or outer space)")
+        if not isinstance(d, str) or not 1 <= len(d) <= MAX_DESCRIPTION:
+            bad.append(f"description: not a string of 1 to {MAX_DESCRIPTION} characters")
+        elif d != d.strip() or "  " in d or re.search(r"[\x00-\x1f\x7f-\x9f`*]", d):
+            bad.append("description: not one line of plain text (no newline, control character, backtick, star, double or outer space)")
     if "tags" in doc:
         t = doc["tags"]
         if not isinstance(t, list) or len(t) > 8:
             bad.append("tags: not a list of at most 8")
         else:
             for x in t:
-                if not isinstance(x, str) or not re.fullmatch(r"[a-z0-9-]{1,30}", x):
-                    bad.append(f"tags: {x!r} is not 1 to 30 of a-z, 0-9 and -")
+                if not isinstance(x, str) or not re.fullmatch(r"(?=.{1,30}\Z)[a-z0-9]([a-z0-9-]*[a-z0-9])?", x):
+                    bad.append(f"tags: {x!r} is not 1 to 30 of a-z, 0-9 and - (not - first or last)")
                 elif x in DROPPED:
                     bad.append(f"tags: Talon drops {x!r}")
             if len(set(map(str, t))) != len(t):
                 bad.append("tags: a tag is there two times")
-    if "license" in doc and not (isinstance(doc["license"], str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.+-]*", doc["license"])):
-        bad.append("license: not an SPDX id (letters, digits, '.', '+' and '-')")
+    if "license" in doc:
+        s = doc["license"]
+        if not isinstance(s, str) or len(s) > 100 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.+-]*", s):
+            bad.append("license: not an SPDX id of at most 100 bytes")
     if "docs" in doc:
         bad += check_docs(doc["docs"])
-    if "examples" in doc:
-        e = doc["examples"]
-        if not isinstance(e, str):
-            bad.append("examples: not a string")
-        elif sum(1 for l in e.splitlines() if l.startswith("```")) % 2:
-            bad.append("examples: a ``` block is not closed")
-        elif not re.search(r"(?ms)^```roc\n.+?^```$", e):
-            bad.append("examples: no ```roc block")
     return bad
 
 
@@ -128,9 +131,19 @@ def self_test():
 
     base = REPO + "blob/main/"
     mutants = {
+        "no description": sub(r'^description = .*$', ""),
+        "no tags": sub(r"^tags = .*$", ""),
+        "no license": sub(r"^license = .*$", ""),
+        "no docs": sub(r"^docs = .*$", ""),
         "description of 91 characters": sub(r'^description = ".*"$', 'description = "' + "a" * 91 + '"'),
         "empty description": sub(r'^description = ".*"$', 'description = ""'),
         "description of two lines": sub(r'^description = ".*"$', 'description = """one\ntwo"""'),
+        "description with two spaces": sub(r'^description = ".*"$', 'description = "a  b"'),
+        "tag with - first": sub(r"^tags = \[", 'tags = ["-x", '),
+        "docs with no host": sub(r'^docs = ".*"$', 'docs = "https:///x"'),
+        "docs of 501 bytes": sub(r'^docs = ".*"$', 'docs = "https://example.com/' + "a" * 481 + '"'),
+        "license of 101 bytes": sub(r'^license = ".*"$', 'license = "' + "a" * 101 + '"'),
+        "more than 512 dots": good + "# " + "." * MAX_DOTS + "\n",
         "description with a backtick": sub(r'^description = ".*"$', 'description = "the `View` type"'),
         "upper-case tag": sub(r"^tags = \[", 'tags = ["Ui", '),
         "9 tags": sub(r"^tags = .*$", "tags = [" + ", ".join(f'"t{i}"' for i in range(9)) + "]"),
@@ -143,11 +156,12 @@ def self_test():
         "docs to a missing heading": sub(r'^docs = ".*"$', f'docs = "{base}README.md#no-such-heading"'),
         "license with a space": sub(r'^license = ".*"$', 'license = "UPL 1.0"'),
         "unknown key": good + '\nicon = "x.png"\n',
-        "examples with no roc block": good.replace("```roc\n", "```sh\n"),
-        "examples with an open block": sub(r"^examples = '''", "examples = '''\n```roc\nopen\n"),
+        "key examples": good + 'examples = "x"\n',
         "invalid TOML": good + "\n[broken\n",
         "file larger than 16 KiB": good + "\n# " + "x" * MAX_BYTES + "\n",
     }
+    edge = sub(r'^description = ".*"$', 'description = "' + "a" * MAX_DESCRIPTION + '"')
+    assert not check_text(edge.encode()), check_text(edge.encode())
     failed = []
     for what, text in mutants.items():
         got = check_text(text.encode())

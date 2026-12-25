@@ -4,6 +4,8 @@
 #   - an app with the header of header.roc that imports every exposed module of every package,
 #   - each examples/*/app.roc, with every path to a package or to roc-boink replaced by the
 #     release URL.
+# Before that: each bundle holds, at its root, the package.toml of its folder (byte for byte),
+# and scripts/package-toml.py passes. Needs zstd.
 #
 # Usage: scripts/release-check.sh DIR
 # roc-boink's core, html and web bundles come from the directory of the core URL that DIR
@@ -20,6 +22,14 @@ die() { echo "release-check.sh: $*" >&2; exit 1; }
 dist=$(cd "$1" && pwd)
 set_roc
 (cd "$dist" && sha256sum --quiet -c SHA256SUMS) || die "SHA256SUMS does not match"
+python3 -I scripts/package-toml.py || die "a package.toml is missing or wrong"
+while read -r name url; do
+  file=$dist/${url##*/}
+  members=$(tar --zstd -tf "$file") || die "cannot list $file"
+  grep -qx 'package.toml' <<<"$members" || die "$name: the bundle has no package.toml at its root"
+  tar --zstd -xOf "$file" package.toml | cmp -s - "$name/package.toml" || die "$name: package.toml of the bundle is not $name/package.toml"
+done <"$dist/urls.txt"
+echo "ok   every bundle holds the package.toml of its folder"
 core_url=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["roc_boink"]["core_url"])' "$dist/manifest.json")
 
 mkdir -p .tmp/release
