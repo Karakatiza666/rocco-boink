@@ -41,7 +41,8 @@ import "solid.wgsl" as wgsl : Str
 ## | Host | Status |
 ## | --- | --- |
 ## | web, Blitz | render pipelines, depth textures, instanced indexed draws |
-## | native hosts on wgpu-native (DVUI, Android, macOS) | no render path yet: `Render.pipeline!` answers `Unsupported` |
+## | DVUI, in a window app with the GPU host and in a `--headless` tool | the same render path as web and Blitz |
+## | macOS, Android, iOS | no render path yet: `Render.pipeline!` answers `Unsupported` |
 Solid :: { pen : Pen, scene : Solid.Scene, ready : Bool, first : U32, mute : Bool, draws : List(U32), block : List(U32), ranges : List(U32), extra : List(U32) }.{
 
 	## The built-in meshes. Each is centred on the origin, in units of its `Look` sizes.
