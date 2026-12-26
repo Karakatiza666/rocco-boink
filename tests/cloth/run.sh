@@ -4,7 +4,7 @@
 # frame dispatches compute and draws the mesh, at most 2 allocations a frame, and the command list
 # keeps its place.
 # Usage: tests/cloth/run.sh [checkout] [frames]. The checkout is a roc-boink checkout of the
-# branch rocco-boink whose web hosts are built (`zig build host`), with its tools/ (node,
+# commit in .roc-boink-version whose web hosts are built (`zig build host`), with its tools/ (node,
 # Playwright, Chromium). It defaults to .tmp/roc-boink; a given one is linked there.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)

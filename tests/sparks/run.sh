@@ -3,7 +3,7 @@
 # web host (tests/sparks/sparks_web.mjs): the particles move and draw on the GPU, a frame makes at
 # most 2 allocations, and the command list keeps its place.
 # Usage: tests/sparks/run.sh [checkout] [frames]. The checkout is a roc-boink checkout of the
-# branch rocco-boink whose web hosts are built (`zig build host`), with its tools/ (node,
+# commit in .roc-boink-version whose web hosts are built (`zig build host`), with its tools/ (node,
 # Playwright, Chromium). It defaults to .tmp/roc-boink; a given one is linked there.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)

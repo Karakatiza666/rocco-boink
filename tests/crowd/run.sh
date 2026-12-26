@@ -3,7 +3,7 @@
 # web host (tests/crowd/crowd_web.mjs): the agents move toward their goals, a click moves a goal
 # and puts a wall, a frame makes at most 2 allocations, and the command list keeps its place.
 # Usage: tests/crowd/run.sh [checkout] [steps]. The checkout is a roc-boink checkout of the
-# branch rocco-boink whose web hosts are built (`zig build host`), with its tools/ (node,
+# commit in .roc-boink-version whose web hosts are built (`zig build host`), with its tools/ (node,
 # Playwright, Chromium). It defaults to .tmp/roc-boink; a given one is linked there.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)

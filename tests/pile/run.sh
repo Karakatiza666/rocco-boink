@@ -4,7 +4,7 @@
 # (tests/pile/pile_web.mjs). A second run has 2 fixed steps a frame (step_ns 8333333, latency
 # Fixed(2)): a turn of more steps also allocates at most 2 times.
 # Usage: tests/pile/run.sh [checkout] [frames]. The checkout is a roc-boink checkout of the
-# branch rocco-boink whose web hosts are built (`zig build host`), with its tools/ (node,
+# commit in .roc-boink-version whose web hosts are built (`zig build host`), with its tools/ (node,
 # Playwright, Chromium). It defaults to .tmp/roc-boink; a given one is linked there.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)

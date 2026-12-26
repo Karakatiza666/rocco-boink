@@ -12,5 +12,5 @@ order), `Link` (the steps of each world) and `Mirror` (proxies).
 The line under the picture counts the compared and the different steps, lost results, contacts,
 sparks (cosmetic contacts), holds and late steps of the Worker world, and mirrors.
 
-Check (needs a roc-boink checkout of the branch `rocco-boink` with its web hosts built):
+Check (needs a roc-boink checkout at the commit in `.roc-boink-version`, with its web hosts built):
 `tests/pile/run.sh <checkout>`.

@@ -80,6 +80,8 @@ jobs:
         run: timeout 590 tools/roc/roc test -j1 --specialize=yes .tmp/rocco/main.roc
       - name: Each released package has a good package.toml (scripts/release.sh needs it)
         run: python3 -I scripts/package-toml.py && python3 -I scripts/package-toml.py --self-test
+      - name: The docs gate (limits, README rows, "Use", CHANGELOG) and its self-test
+        run: python3 -I tests/docs.py && python3 -I tests/docs.py --self-test
       - name: A user package cannot call the engine methods of Pen
         run: python3 -I tests/p5/run.py --roc tools/roc/roc
       - name: Fetch Zig

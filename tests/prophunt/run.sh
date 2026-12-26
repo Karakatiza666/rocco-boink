@@ -6,7 +6,7 @@
 #   server    a client and a server with a delay: the client corrects from snapshots
 #   nogpu     local play with no WebGPU: the effects world runs on the CPU
 # Usage: tests/prophunt/run.sh [checkout] [turns] [runs...]. The checkout is a roc-boink checkout
-# of the branch rocco-boink whose web hosts are built (`zig build host`), with its tools/ (node,
+# of the commit in .roc-boink-version whose web hosts are built (`zig build host`), with its tools/ (node,
 # Playwright, Chromium). It defaults to .tmp/roc-boink; a given one is linked there.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)

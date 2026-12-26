@@ -31,7 +31,7 @@ gameplay bodies. It runs on the GPU when WebGPU loads, else on the CPU (`Auto`).
 
 ## Run it in a browser
 
-The game runs on the roc-boink web platform of the branch `rocco-boink`. Get the checkout and
+The game runs on the roc-boink web platform at the commit in `.roc-boink-version`. Get the checkout and
 build it as the README of `examples/rocks` says, then:
 
 ```sh

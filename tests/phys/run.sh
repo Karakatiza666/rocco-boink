@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # examples/phys in headless Chromium: the physics world runs in a real Web Worker and gives the
 # same bits as the world on the main thread (tests/phys/phys_web.mjs).
-# Usage: tests/phys/run.sh [checkout]. The checkout is a roc-boink checkout of the branch
-# rocco-boink whose web hosts are built (`zig build host`), with its tools/ (node, Playwright,
+# Usage: tests/phys/run.sh [checkout]. The checkout is a roc-boink checkout of the commit
+# in .roc-boink-version whose web hosts are built (`zig build host`), with its tools/ (node, Playwright,
 # Chromium). It defaults to .tmp/roc-boink; a given one is linked there.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)

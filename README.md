@@ -93,8 +93,8 @@ Each package is a folder of `packages/`; the names below are the folder names.
 | `phys` | one physics API for every backend: `Sim`, the wire format, admission, queries against kept views, snapshots, the state hash (no backend) |
 | `phys-cpu` | the CPU backend of `phys`: a 3D world of spheres, boxes, capsules and static meshes, with characters, bullets, history, corrections, the `Inline` backend and the `Golden` scene with its state hashes |
 | `phys-worker` | the default backend of `phys`: `Port`, which runs the CPU world in a Worker service, and `Service`, the code of that service |
-| `sound` | Stub, not built. Planned: speakers paired by id, gain and pan from a listener. The speaker model stays here. The glue to Boink `Audio` goes to the adapter `roc-boink/rocco` |
-| `assets` | Stub, not built. Planned: asset packs, one load task per pack, handles. The packs and handles stay here. The Boink load tasks go to the adapter `roc-boink/rocco`, and the Boink asset bundling goes to the build plugin `roc-boink/plugin-rocco` |
+| `sound` | Not built yet. Planned: speakers paired by id, gain and pan from a listener. The speaker model stays here. The glue to Boink `Audio` goes to the adapter `roc-boink/rocco` |
+| `assets` | Not built yet. Planned: asset packs, one load task per pack, handles. The packs and handles stay here. The Boink load tasks go to the adapter `roc-boink/rocco`, and the Boink asset bundling goes to the build plugin `roc-boink/plugin-rocco` |
 | `input` | input actions for keys, mouse buttons and mouse motion (`Mapper`, `Actions`), bindings in contexts with priorities, modifiers and triggers (`Source`), rebinding with conflicts and saved text (`Rebind`) |
 | `game` | the glue to the frame loop of a host (it takes the shapes of the roc-boink frame input): the fixed steps with the physics frame order (`Loop`, `Link`), mirrors of bodies in another world (`Mirror`) and the replay note of `WhenReady` worlds (`Replay`) |
 | `gpu` | GPU stores of streams, compute graphs walked into a command list, their checks, answers through `Late`, and a CPU executor of every graph |
@@ -107,18 +107,32 @@ Each package is a folder of `packages/`; the names below are the folder names.
 | `cloth` | a grid of cloth up to 128 by 128 vertices on `gpu`: XPBD stretch, shear and bend constraints, pins, gravity, damping, wind, sphere, capsule and box colliders (also from bodies of a world), a ground plane, normals, and the same graph on the CPU executor; the index buffer of the mesh for `Solid.mesh_stream` |
 | `crowd` | crowds on a 2D grid: flow fields to 1 to 4 goal sets (integer distance relaxation and a direction per cell) with a settle count, and steering of up to 8,192 agents along them (separation, alignment, cohesion, speed limit, walls), on `gpu`, and the same graphs on the CPU executor |
 | `fluid` | particle fluids on `gpu` (`Sph`: density, pressure and viscosity of smoothed particle hydrodynamics through the grid of `gpu-prims`): a ring of slots with block emitters, a box of walls, mirrors of gameplay spheres and boxes as colliders, a 3D or a flat fluid, and the same graph on the CPU executor; the particles draw with `Solid.stream` of `draw`. Also a 2D grid fluid with dye (`Smoke`: stable fluids, pressure by Jacobi turns, on storage buffers), which `Field` of `draw` draws |
-| `author` | Stub, moved. Authoring and asset bundling belong to the roc-boink build plugin `roc-boink/plugin-rocco`, not to this repository |
-| `lint` | Stub, not built. Planned: optional checks of systems. The check is engine-neutral and stays here. Its run at build time goes to `roc-boink/plugin-rocco` |
+| `lint` | Not built yet. Planned: optional checks of systems. The check is engine-neutral and stays here. Its run at build time goes to `roc-boink/plugin-rocco` |
 
 Each folder holds one package. Its `main.roc` is the entry point. The three packages that are not
-built yet (`assets`, `lint`, `sound`) hold only a `README.md` that says so. `examples/rocks` is the first game (its README says how to run
-it). `examples/sparks` shows `particles`; `examples/fluid` shows `fluid` (a dam break) and `examples/smoke` its grid fluid; `examples/pile` is a game with physics.
-`examples/prophunt` is a prop hunt with local play, lockstep peers, a server and a client, and
-an effects world on the GPU. `examples/prophunt3d` is a prop hunt in 3D (the same three modes,
-mouse look, drawn by `Solid`, a `D3` effects world on the GPU and cloth curtains). `examples/solid` shows the 3D meshes of `Solid`; `examples/cloth` shows a curtain of `cloth`.
-`examples/crowd` shows `crowd`: two crowds that cross a maze.
-`examples/rays` casts rays through a linear BVH (`Lbvh`) on the GPU.
-`examples/cull` culls 262,144 shapes on the GPU with `cull` and draws them with indirect draws.
+built yet (`assets`, `lint`, `sound`) hold only a `README.md` that says so. Each other package
+has a `README.md` with its limits and determinism notes. Authoring and asset bundling are not a
+package of this repository: they belong to the roc-boink build plugin `roc-boink/plugin-rocco`.
+
+## Examples
+
+Each example is a folder of `examples/` with a `README.md` that says how to run it.
+
+| Example | What it shows |
+| --- | --- |
+| `rocks` | the first game: 10,000 rocks and 1,000 shots |
+| `pile` | a game with physics: the glue of `game` |
+| `phys` | a physics world in a Worker, compared with one on the main thread |
+| `prophunt` | a prop hunt with local play, lockstep peers, a server and a client, and an effects world on the GPU |
+| `prophunt3d` | a prop hunt in 3D: the same three modes, mouse look, `Solid`, a `D3` effects world on the GPU and cloth curtains |
+| `solid` | the 3D meshes of `Solid` |
+| `sparks` | `particles` |
+| `fluid` | the dam break of `fluid` `Sph` |
+| `smoke` | the grid fluid of `fluid` |
+| `cloth` | a curtain of `cloth` |
+| `crowd` | `crowd`: two crowds that cross a maze |
+| `rays` | rays through a linear BVH (`Lbvh`) on the GPU |
+| `cull` | 262,144 shapes culled on the GPU with `cull` and drawn with indirect draws |
 
 ## Use
 
@@ -145,6 +159,16 @@ app [Model, main] {
 	draw: "https://github.com/Karakatiza666/rocconstein/releases/download/0.1.0/draw-<hash>.tar.zst",
 }
 ```
+
+The adapter of the packages to Boink is `roc-boink/rocco`. It is planned for the roc-boink
+0.0.9 release, as the artifact `rocco`. An app on Boink adds it beside the packages.
+
+```sh
+tln add Karakatiza666/roc-boink/rocco@0.0.9
+```
+
+Without Talon, name it by its URL:
+`https://github.com/Karakatiza666/roc-boink/releases/download/0.0.9/rocco-<hash>.tar.zst`.
 
 | Release script | What it does |
 | --- | --- |
@@ -202,7 +226,7 @@ that are its own: its pipelines, buffers and GPU stores.
 | CI job | What it runs |
 | --- | --- |
 | `package` | a matrix with one entry per package (the list is made from the folders): `roc check`, `roc test` on the Roc nightly in `.roc-version`, and `python3 -I tests/mutants.py packages/<name>` (each edit listed in `tests/mutants/packages-<name>.py` must fail a test of its package) |
-| `repo` | one pin of Roc in every header; `roc test` of the adapter copy `.tmp/rocco` against these packages; `scripts/package-toml.py`; `python3 -I tests/p5/run.py` (a user package cannot call the engine methods of `Pen`); `tests/determinism/run.sh x64 wasm32`. |
+| `repo` | one pin of Roc in every header; `roc test` of the adapter copy `.tmp/rocco` against these packages; `scripts/package-toml.py`; `python3 -I tests/docs.py` (limits of each package, README rows, "Use", `CHANGELOG.md`); `python3 -I tests/p5/run.py` (a user package cannot call the engine methods of `Pen`); `tests/determinism/run.sh x64 wasm32`. |
 | `gpu-twin` | `tests/gpu/run.sh`: each WGSL kernel of a case gives the buffers of its Roc twin |
 | `web` | a matrix with one entry per browser check, on a web host built from the pinned roc-boink checkout: `b0` (the pass criteria of `examples/rocks`), `prophunt`, `prophunt3d`, `solid` (the depth test of `examples/solid`), `phys`, `pile`, `sparks`, `fluid`, `smoke`, `cloth`, `crowd`, `rays`, `cull` (the indirect draws of `cull`) |
 | `naga` | `naga` on every committed `.wgsl` file |
