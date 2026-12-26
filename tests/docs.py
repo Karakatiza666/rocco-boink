@@ -9,7 +9,7 @@
 # | capacity | each number of the root "Measured capacity" table is in the README of its package |
 # | rows | the root package table and example table have one row for each folder and no other row; a stub row says "Not built yet"; each example has a README.md |
 # | use | the root "Use" section has the Talon lines, the URL form and the Boink adapter `roc-boink/rocco` (artifact `rocco`) |
-# | changelog | CHANGELOG.md has `## 0.1.0 (unreleased)` with a table row for each built package and each example |
+# | changelog | CHANGELOG.md has `## 0.1.0 (unreleased)` or `## 0.1.0 (YYYY-MM-DD)` with a table row for each built package and each example |
 # | text | no double star in docs text, no em-dash, no `rb-` or `rocco-boink` name |
 import os, re, shutil, subprocess, sys, tempfile
 
@@ -116,9 +116,10 @@ def check(root, files):
     bad += [f"README.md \"Use\": missing {need!r}" for need in USE_NEEDS if need not in use]
 
     log = read(root, "CHANGELOG.md")
-    release = section(log, "0.1.0 (unreleased)")
+    head = re.search(r"^## (0\.1\.0 \((?:unreleased|\d{4}-\d\d-\d\d)\))$", log, re.M)
+    release = section(log, head.group(1)) if head else None
     if release is None:
-        bad.append("CHANGELOG.md: no `## 0.1.0 (unreleased)` section")
+        bad.append("CHANGELOG.md: no `## 0.1.0 (unreleased)` or dated `## 0.1.0` section")
     else:
         for title, want in (("Packages", built), ("Examples", examples)):
             part = re.search(rf"^### {title}\n(.*?)(?=^### |\Z)", release, re.M | re.S)
@@ -182,7 +183,7 @@ def self_test():
         "example row missing": edit("README.md", "| `pile` | a game", "| pile | a game"),
         "no Talon line": edit("README.md", "tln add Karakatiza666/rocconstein/core@0.1.0", "tln add core"),
         "old adapter artifact": edit("README.md", "artifact `rocco`", "artifact `roc-boink-rocco`"),
-        "no CHANGELOG section": edit("CHANGELOG.md", "## 0.1.0 (unreleased)", "## 0.1.0"),
+        "no CHANGELOG section": edit("CHANGELOG.md", "## 0.1.0 (2026-12-26)", "## 0.1.0"),
         "CHANGELOG without a package": edit("CHANGELOG.md", "| `cull` |", "| cull |"),
         "double star": add("packages/core/README.md", "A **bold** word.\n"),
         "em-dash": add("examples/pile/README.md", f"One {EM_DASH} two.\n"),

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-26)
 
 The first release of rocconstein: a game engine for Roc as a set of pure packages. It needs the
 Roc compiler `nightly-2026-12-16-0107675`. No package imports a host. Each package is one bundle

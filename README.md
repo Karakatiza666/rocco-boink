@@ -5,7 +5,7 @@ a fixed-step game spec, deterministic physics, GPU compute, drawing and input. T
 engine-neutral: no package imports a host. They match and complement the ecosystem of
 [rocco-engine](https://github.com/Pixelsprout/rocco-engine).
 
-Sound, asset packs and build-time lint are not built yet. No release is published yet.
+Sound, asset packs and build-time lint are not built yet.
 
 ## What rocconstein adds
 
@@ -75,7 +75,7 @@ today. Its parts for rocconstein belong to the roc-boink repository
 
 | Part | Role | State |
 | --- | --- | --- |
-| `roc-boink/rocco` | adapter from the packages to the Boink `Frame`, GPU, `Render` and `Worker` APIs | in the repository, not released; the examples use it from the pinned checkout |
+| `roc-boink/rocco` | adapter from the packages to the Boink `Frame`, GPU, `Render` and `Worker` APIs | released with roc-boink 0.0.9 as `rocco`; the examples use it from the pinned checkout |
 | `roc-boink/plugin-rocco` | build plugin for authoring formats and imports | not built yet |
 
 The examples and browser checks of this repository currently run on Boink, through a pinned
@@ -136,8 +136,6 @@ Each example is a folder of `examples/` with a `README.md` that says how to run 
 
 ## Use
 
-Not released yet: the commands and URLs below do not work until the release 0.1.0 is published.
-
 Each package is one release bundle, `<name>-<hash>.tar.zst`. `<name>` is the folder name in
 `packages/`. The packages are pure Roc and need the Roc compiler named in `.roc-version`.
 
@@ -160,7 +158,7 @@ app [Model, main] {
 }
 ```
 
-The adapter of the packages to Boink is `roc-boink/rocco`. It is planned for the roc-boink
+The adapter of the packages to Boink is `roc-boink/rocco`. It is in the roc-boink
 0.0.9 release, as the artifact `rocco`. An app on Boink adds it beside the packages.
 
 ```sh
