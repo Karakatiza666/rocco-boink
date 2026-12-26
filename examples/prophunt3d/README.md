@@ -78,7 +78,7 @@ lock) and `nogpu` (no WebGPU; the look by a drag with the secondary button).
 | Check | Bar |
 | --- | --- |
 | Depth probe (WebGPU) | at the start the near lamp hides the divider behind it, which is drawn after it; the divider shows beside the lamp; the sky in a corner |
-| Curtains (WebGPU) | dark red points of a curtain after the warm-up |
+| Curtains (WebGPU) | both curtain meshes are drawn in each drawing turn (the command lists); a dark red point shows in one of some frames at the start |
 | Steps, shots, look | the steps run, the hunter shoots, the mouse turns the look |
 | Lost results | 0 |
 | Lockstep | the state hashes of the two peers are equal in every compared step |

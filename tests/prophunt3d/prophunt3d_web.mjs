@@ -59,7 +59,8 @@ const until = async (probe, ms = 30000) => {
 };
 
 // An init script: for each turn of the loop, its allocations, and the indexed draws and posts of
-// its command list (ops 0x0108 and 0x0601).
+// its command list (ops 0x0108 and 0x0601). `curtain` counts the indexed draws of a curtain mesh:
+// their index count is that of a sheet of 24 by 24 vertices, which no other mesh of the frame has.
 function probe() {
   const p = (window.probe = { turns: 0, list: [], places: new Set(), on: false, moved: 0 });
   const real = WebAssembly.instantiate;
@@ -78,7 +79,7 @@ function probe() {
       }
       // `moved`: the command list moved in this turn (frame counter 26).
       const m = x.stat_all(26);
-      const t = { allocs: x.stat_allocs?.() ?? -1, draws: 0, posts: 0, dispatches: 0, moved: m - p.moved, bytes: 0 };
+      const t = { allocs: x.stat_allocs?.() ?? -1, draws: 0, curtain: 0, posts: 0, dispatches: 0, moved: m - p.moved, bytes: 0 };
       p.moved = m;
       if (out) {
         const [at, len] = new Uint32Array(x.memory.buffer, out, 2);
@@ -90,7 +91,10 @@ function probe() {
           let n = head >>> 16;
           if (n === 0) n = w.getUint32(i + 4, true);
           const op = head & 0xffff;
-          if (op === 0x0108) t.draws++;
+          if (op === 0x0108) {
+            t.draws++;
+            if (w.getUint32(i + 4, true) === 23 * 23 * 6) t.curtain++;
+          }
           if (op === 0x0601) t.posts++;
           if (op === 0x0205) t.dispatches++;
           if (n === 0) break;
@@ -142,17 +146,21 @@ if (RUN !== 'nogpu') {
   check(Math.abs(sky[1] - Math.round(0.7 * 255)) <= 3 && !green(sky) && !magenta(sky), `the sky in a corner (${sky})`);
 }
 
-// A curtain at the start, before the hunter is pushed: some points of a grid over the frame are
-// its dark red (the props are brown, the hit marker is brighter). CI (SwiftShader) shows 12 to 19
-// such points and a local run more, so the bound is 8.
+// A weak sanity check of the pixels at the start, before the hunter is pushed: some point of a grid
+// over one of a few frames is the dark red of a curtain (the props are brown, the hit marker is
+// brighter). The number of such points changes much between runs on SwiftShader (4 to 19 in CI),
+// so the check of the curtain draws is the one on the command lists, after the turns.
 if (RUN !== 'nogpu') {
   check(await until(async () => (await hud()).curtains === 1, 120000), 'the curtains load');
-  await sleep(500);
   const grid = [];
   for (let y = 0; y < 45; y++) for (let x = 0; x < 60; x++) grid.push([(x + 0.5) / 60, (y + 0.5) / 45]);
-  const px = await page.evaluate((p) => window.boinkPresented(p), grid);
-  const red = px.filter(([r, g, b]) => r > 80 && r < 170 && g < r / 2 && b < r / 2).length;
-  check(red >= 8, `a curtain is drawn (${red} of ${grid.length} points dark red)`);
+  let red = 0;
+  for (let k = 0; k < 10 && red === 0; k++) {
+    await sleep(500);
+    const px = await page.evaluate((p) => window.boinkPresented(p), grid);
+    red = px.filter(([r, g, b]) => r > 80 && r < 170 && g < r / 2 && b < r / 2).length;
+  }
+  check(red > 0, `a curtain shows in the pixels (${red} of ${grid.length} points dark red)`);
 }
 
 // The pointer lock: a click on the canvas asks for it (the click also fires once).
@@ -283,6 +291,7 @@ if (MODE === 'server') {
 if (MODE === 'lockstep') check(delta('compared') > TURNS / 3 && after.different === 0, `the hashes of the two peers are equal in every step (compared ${delta('compared')}, different ${after.different})`);
 if (RUN === 'nogpu') check(drawing.length === 0 && /no GPU/.test(await text('note')), `with no WebGPU nothing is drawn and the note says so (${drawing.length} drawing turns)`);
 else check(drawing.length > TURNS / 4 && drawing.every((t) => t.draws === 9 || t.draws === 10), `9 indexed draws in each drawing turn (room, props, marker, debris, two curtains), 10 in third person (${JSON.stringify(counts(drawing.map((t) => t.draws)))})`);
+if (RUN !== 'nogpu') check(drawing.length > 0 && drawing.every((t) => t.curtain === 2), `both curtains are drawn in each drawing turn (${JSON.stringify(counts(drawing.map((t) => t.curtain)))} curtain draws per turn)`);
 
 await browser.close();
 server.close();
