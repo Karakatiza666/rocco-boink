@@ -1,6 +1,6 @@
 # rays
 
-1,500 boxes move in a square. Each step, a linear BVH over them (`Lbvh` of `gpu-prims`) is
+16,384 boxes move in a square. Each step, a linear BVH over them (`Lbvh` of `gpu-prims`) is
 built on the GPU, or refit (7 steps of 8), and 4,096 rays from a moving eye are cast through it.
 
 | Part | Where it runs | How it is drawn |

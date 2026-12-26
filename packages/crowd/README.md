@@ -23,5 +23,5 @@ The count that fits 2 ms of GPU compute time per step on one AMD RDNA3 integrate
 
 | Item | Count | Scene and settings |
 | --- | --- | --- |
-| Agents, settled field | 8,192 in 0.4 ms (the limit) | grid of the same agent density as `examples/crowd`, 8 relax passes; approximate |
-| Agents, field relaxed each step | 8,192 in 0.9 ms (the limit) | the same |
+| Agents, settled field | 8,192 in 0.5 ms (the limit) | `examples/crowd`: a grid of 192 by 144 cells, 8 relax passes |
+| Agents, field relaxed each step | 8,192 in 1.2 ms (the limit) | the same |

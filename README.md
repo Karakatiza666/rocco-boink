@@ -50,18 +50,18 @@ scenes are those of the examples. A different GPU or driver gives different numb
 
 | Package | Items at 2 ms per step | Scene and settings |
 | --- | --- | --- |
-| `cloth` | about 14,000 vertices | 8 substeps of 1 iteration |
-| `fluid` `Sph` | about 7,000 particles | the dam break of `examples/fluid` |
-| `fluid` `Smoke` | about 80,000 cells | 30 pressure iterations |
-| `crowd` | 8,192 agents (the limit): 0.4 ms with a settled field, 0.9 ms with the field relaxed each step | grid of the same agent density as `examples/crowd`, 8 relax passes |
+| `cloth` | about 12,000 vertices | 8 substeps of 1 iteration |
+| `fluid` `Sph` | about 5,000 particles | the dam break of `examples/fluid` in a larger tank |
+| `fluid` `Smoke` | about 90,000 cells | 30 pressure iterations |
+| `crowd` | 8,192 agents (the limit): 0.5 ms with a settled field, 1.2 ms with the field relaxed each step | `examples/crowd`: a grid of 192 by 144 cells, 8 relax passes |
 | `cull` | 262,144 instances (the limit) | 3 levels of detail |
-| `particles` | about 600,000 particles, about 40,000 with contacts | radius 3, bounds that grow with the count |
+| `particles` | about 700,000 particles, about 40,000 with contacts | radius 3, bounds that grow with the count |
 | `Lbvh` of `gpu-prims`, refit and 4,096 rays | about 65,000 boxes | the moving boxes of `examples/rays` |
-| `Lbvh` of `gpu-prims`, build and 4,096 rays | about 30,000 boxes | the same |
-| `phys-gpu`, 3D | none: 6 to 7 ms from 64 to 1,000 bodies, 9 ms at 4,000, 16 ms at 10,000 | boxes and spheres that fall between walls, 8 substeps |
+| `Lbvh` of `gpu-prims`, build and 4,096 rays | about 20,000 boxes | the same |
+| `phys-gpu`, 3D | none: 4.6 ms at 64 bodies, 6 to 9 ms from 250 to 4,000, 16 ms at 10,000 | boxes and spheres that fall between walls, 8 substeps |
 
-Other programs used the GPU at times while `Sph`, `crowd`, the contacts and `Lbvh` were
-measured. Read those counts as approximate.
+Each value is the median of 3 runs. Single runs differ by up to about 40 percent, so the counts
+are rounded.
 
 ## Hosts
 

@@ -173,7 +173,7 @@ def self_test():
         "no package.toml": drop("packages/cull/package.toml"),
         "no Limits section": edit("packages/cloth/README.md", "## Limits", "## Bounds"),
         "no Determinism section": edit("packages/cloth/README.md", "## Determinism", "## Notes"),
-        "measured number missing": edit("packages/cloth/README.md", "14,000", "1,000"),
+        "measured number missing": edit("packages/cloth/README.md", "12,000", "1,000"),
         "package row missing": edit("README.md", "| `math` | vectors", "| math | vectors"),
         "package row with no folder": edit("README.md", "| `math` | vectors", "| `author` | Stub |\n| `math` | vectors"),
         "stub not marked": edit("README.md", "| `sound` | Not built yet.", "| `sound` | Planned."),

@@ -1,6 +1,6 @@
 # crowd
 
-Two crowds of 600 agents cross a maze to their goals, the demo of `crowd`. The flow field
+Two crowds of 4,092 agents cross a maze to their goals, the demo of `crowd`. The flow field
 and the steering run on the GPU. `Solid.stream_below` of `draw` draws the agents from their
 stream, and the maze is one store of boxes.
 
@@ -8,7 +8,7 @@ stream, and the maze is one store of boxes.
 | --- | --- |
 | left click | move the goal of the orange crowd (magenta plate) to the cell |
 | Shift and left click | move the goal of the blue crowd (green plate) |
-| right click | put a wall on an open cell, or take a wall away |
+| right click | put a block of wall on open cells, or take a wall away |
 
 A change of the maze restarts the field through `Settle`. When the field is settled, a step
 runs only the steering passes. The line below the canvas shows the restarts and the state.

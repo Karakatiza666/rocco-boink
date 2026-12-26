@@ -24,4 +24,4 @@ The count that fits 2 ms of GPU compute time per step on one AMD RDNA3 integrate
 | Item | Count | Scene and settings |
 | --- | --- | --- |
 | `Lbvh` boxes, refit and 4,096 rays | about 65,000 | the moving boxes of `examples/rays` |
-| `Lbvh` boxes, build and 4,096 rays | about 30,000 | the same; other programs used the GPU at times, so read the counts as approximate |
+| `Lbvh` boxes, build and 4,096 rays | about 20,000 | the same |

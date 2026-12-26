@@ -26,4 +26,4 @@ The count that fits 2 ms of GPU compute time per step on one AMD RDNA3 integrate
 
 | Item | Count | Scene and settings |
 | --- | --- | --- |
-| 3D bodies | none | 6 to 7 ms from 64 to 1,000 bodies, 9 ms at 4,000, 16 ms at 10,000; boxes and spheres that fall between walls, 8 substeps |
+| 3D bodies | none | 4.6 ms at 64 bodies, 6 to 9 ms from 250 to 4,000, 16 ms at 10,000; boxes and spheres that fall between walls, 8 substeps |

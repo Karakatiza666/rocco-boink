@@ -22,4 +22,4 @@ The count that fits 2 ms of GPU compute time per step on one AMD RDNA3 integrate
 
 | Item | Count | Scene and settings |
 | --- | --- | --- |
-| Vertices | about 14,000 | 8 substeps of 1 iteration |
+| Vertices | about 12,000 | 8 substeps of 1 iteration |

@@ -22,5 +22,5 @@ The count that fits 2 ms of GPU compute time per step on one AMD RDNA3 integrate
 
 | Item | Count | Scene and settings |
 | --- | --- | --- |
-| Particles | about 600,000 | radius 3, bounds that grow with the count |
-| Particles with contacts | about 40,000 | the same; approximate |
+| Particles | about 700,000 | radius 3, bounds that grow with the count |
+| Particles with contacts | about 40,000 | the same |

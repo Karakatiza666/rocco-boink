@@ -36,16 +36,20 @@ import rocco.RoccoGpu
 # maze is one store of boxes. The grid lies in the xy plane and the camera looks down z, so the
 # stream layout `Xy` needs no other mapping.
 
+# The grid and the maze as a factor of a maze of 48 by 36 cells.
+scale : U32
+scale = 4
+
 cols : U32
-cols = 48
+cols = 48 * scale
 
 rows : U32
-rows = 36
+rows = 36 * scale
 
 # Live agents of each goal set, and the dead agents at the end of the stream (a set index of
 # `sets` or more): they are not moved and not drawn.
 per_goal : U32
-per_goal = 300
+per_goal = 4092
 
 dead : U32
 dead = 8
@@ -60,7 +64,7 @@ config = {
 	cell: 1,
 	radius: 0.25,
 	near: 1,
-	speed: 5,
+	speed: 10,
 	response: 8,
 	separation: 8,
 	alignment: 0,
@@ -75,14 +79,16 @@ step_dt = 0.016666668
 
 # The goals at the start: set 0 on the right, set 1 on the left.
 goal0 : U32
-goal0 = 18 * cols + 44
+goal0 = 18 * scale * cols + 44 * scale
 
 goal1 : U32
-goal1 = 18 * cols + 3
+goal1 = 18 * scale * cols + 3 * scale
 
 # The walls of the maze: three columns with gaps, and two blocks.
 wall_at : U32, U32 -> Bool
-wall_at = |x, y| {
+wall_at = |cx, cy| {
+	x = cx // scale
+	y = cy // scale
 	gap_a = (y >= 4 and y < 13) or (y >= 23 and y < 32)
 	gap_b = y >= 13 and y < 23
 	(x == 15 and !gap_a)
@@ -122,17 +128,17 @@ first_agents = |{}| {
 	while $g < sets {
 		var $i = 0.U32
 		while $i < per_goal {
-			column = ($i % 20).to_f32()
-			row = ($i // 20).to_f32()
-			x = if ($g == 0) 1.5 + 0.55 * column else 46.5 - 0.55 * column
-			$out = $out.append({ x, y: 2.5 + 1.05 * row, vx: 0, vy: 0, goal: $g, look: 0 })
+			column = ($i % (20 * scale)).to_f32()
+			row = ($i // (20 * scale)).to_f32()
+			x = if ($g == 0) 1.5 + 0.55 * column else cols.to_f32() - 1.5 - 0.55 * column
+			$out = $out.append({ x, y: 2.5 * scale.to_f32() + 1.05 * row, vx: 0, vy: 0, goal: $g, look: 0 })
 			$i = $i + 1
 		}
 		$g = $g + 1
 	}
 	var $d = 0.U32
 	while $d < dead {
-		$out = $out.append({ x: -0.7, y: 14.5 + $d.to_f32(), vx: 0, vy: 0, goal: sets, look: 0 })
+		$out = $out.append({ x: -0.7, y: 14.5 * scale.to_f32() + $d.to_f32(), vx: 0, vy: 0, goal: sets, look: 0 })
 		$d = $d + 1
 	}
 	$out
@@ -159,7 +165,8 @@ Tile := { index : U32, look : Solid.Look, z : F32, live : Bool }.{
 tile_of : U32, U32 -> [Box(Tile), Open]
 tile_of = |index, word| {
 	goals = word.shr_zf_wrap(8)
-	plate = |colour| Box({ index, look: { mesh: Cube, colour, sx: 0.5, sy: 0.5, sz: 0.1 }, z: -0.4, live: True })
+	half = 0.5 * scale.to_f32()
+	plate = |colour| Box({ index, look: { mesh: Cube, colour, sx: half, sy: half, sz: 0.1 }, z: -0.4, live: True })
 	if word.bitwise_and(255) == Field.wall {
 		Box({ index, look: { mesh: Cube, colour: 0xFF90_8070, sx: 0.5, sy: 0.5, sz: 0.5 }, z: 0, live: True })
 	} else if goals.bitwise_and(1) != 0 {
@@ -191,22 +198,22 @@ tiles_of = |tiles, cells| {
 # The floor under all cells.
 Floor := {}.{
 	pose3 : Floor -> Store.Pose3
-	pose3 = |_| { x: 24, y: 18, z: -0.6, qx: 0, qy: 0, qz: 0, qw: 1 }
+	pose3 = |_| { x: cols.to_f32() / 2, y: rows.to_f32() / 2, z: -0.6, qx: 0, qy: 0, qz: 0, qw: 1 }
 
 	alive : Floor -> Bool
 	alive = |_| True
 
 	look : Floor -> Solid.Look
-	look = |_| { mesh: Cube, colour: 0xFF30_2420, sx: 24, sy: 18, sz: 0.1 }
+	look = |_| { mesh: Cube, colour: 0xFF30_2420, sx: cols.to_f32() / 2, sy: rows.to_f32() / 2, sz: 0.1 }
 }
 
 # The camera looks down z at the middle of the grid; the view is 38 units high, so there is a
-# margin of 1 unit above and below the grid.
+# margin above and below the grid.
 view_height : F32
-view_height = 38
+view_height = 38 * scale.to_f32()
 
 camera : Camera.Camera
-camera = Camera.look_at({ x: 24, y: 18, z: 32.909 }, { x: 24, y: 18, z: 0 })
+camera = Camera.look_at({ x: cols.to_f32() / 2, y: rows.to_f32() / 2, z: 32.909 * scale.to_f32() }, { x: cols.to_f32() / 2, y: rows.to_f32() / 2, z: 0 })
 
 light : Solid.Light
 light = { toward: { x: 0.3, y: 0.5, z: 1 }, colour: { x: 0.7, y: 0.7, z: 0.7 }, ambient: 0.35 }
@@ -230,7 +237,7 @@ goal_byte = 16
 
 # The command bytes of one frame: the compute steps, the maze upload and the 3D pass.
 list_capacity : U64
-list_capacity = 262144
+list_capacity = 262144 + 16 * (cols * rows).to_u64()
 
 Crowd : {
 	store : Rg.Store(GpuDevice.Buffer),
@@ -295,8 +302,8 @@ cell_under : Controls, Frame.Surface -> [Cell(U32), NoCell]
 cell_under = |controls, surface| {
 	p = controls.pointer()
 	unit = view_height / surface.height.max(1).to_f32()
-	x = 24 + (p.x - surface.width.to_f32() / 2) * unit
-	y = 18 - (p.y - surface.height.to_f32() / 2) * unit
+	x = cols.to_f32() / 2 + (p.x - surface.width.to_f32() / 2) * unit
+	y = rows.to_f32() / 2 - (p.y - surface.height.to_f32() / 2) * unit
 	if x >= 0 and y >= 0 and x < cols.to_f32() and y < rows.to_f32() {
 		Cell(y.to_u32_wrap() * cols + x.to_u32_wrap())
 	} else {
@@ -363,13 +370,23 @@ apply = |cells, edit|
 			}
 		}
 		Wall(at) => {
+			# The block of `scale` by `scale` cells of the maze around the cell.
+			x0 = at % cols // scale * scale
+			y0 = at // cols // scale * scale
 			word = cells.get(at.to_u64()) ?? 0
-			if word.shr_zf_wrap(8) != 0 {
-				(cells, False)
-			} else {
-				next = if (word.bitwise_and(255) == Field.wall) Field.cell(1, 0) else Field.cell(Field.wall, 0)
-				(poke(cells, at.to_u64(), next), True)
+			next = if (word.bitwise_and(255) == Field.wall) Field.cell(1, 0) else Field.cell(Field.wall, 0)
+			var $cells = cells
+			var $changed = False
+			var $k = 0.U32
+			while $k < scale * scale {
+				i = ((y0 + $k // scale) * cols + x0 + $k % scale).to_u64()
+				if ($cells.get(i) ?? 0).shr_zf_wrap(8) == 0 {
+					$cells = poke($cells, i, next)
+					$changed = True
+				}
+				$k = $k + 1
 			}
+			($cells, $changed)
 		}
 		Nothing => (cells, False)
 	}

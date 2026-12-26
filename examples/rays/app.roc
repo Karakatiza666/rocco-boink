@@ -26,14 +26,14 @@ import math.Camera
 import rocco.RoccoFrame
 import rocco.RoccoGpu
 
-# Ray casts on the GPU (README.md of this folder): 1,500 boxes move, a linear BVH over them is
+# Ray casts on the GPU (README.md of this folder): 16,384 boxes move, a linear BVH over them is
 # built every 8th step and refit on the others, and 4,096 rays from a moving eye are cast through
 # it. The boxes and a marker at each hit are GPU buffers that the draw reads. A report (the hit
 # count and one ray of each row of the fan) is read back for the count on the page and for those
 # 64 rays, drawn as lines (red to a hit, grey to the ground).
 
 size : Field.Size
-size = { boxes: 1500, side: 64 }
+size = { boxes: 16384, side: 64 }
 
 line_count : U32
 line_count = size.side

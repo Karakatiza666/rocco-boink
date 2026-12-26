@@ -23,5 +23,5 @@ The count that fits 2 ms of GPU compute time per step on one AMD RDNA3 integrate
 
 | Item | Count | Scene and settings |
 | --- | --- | --- |
-| `Sph` particles | about 7,000 | the dam break of `examples/fluid`; approximate |
-| `Smoke` cells | about 80,000 | 30 pressure iterations |
+| `Sph` particles | about 5,000 | the dam break of `examples/fluid` in a larger tank |
+| `Smoke` cells | about 90,000 | 30 pressure iterations |

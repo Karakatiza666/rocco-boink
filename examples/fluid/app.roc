@@ -31,31 +31,36 @@ import rocco.RoccoGpu
 # particles draw as spheres from the simulation's buffer with `Solid.stream`; nothing is read
 # back.
 
+# The size of the tank, the ball and the view, as a factor of a tank of 1.2 by 1.0 by 0.6. The
+# particles keep their size, so a larger tank holds more of them.
+scale : F32
+scale = 1.62
+
 # The tank is the fluid's box: from (0, 0, 0) to (width, height, depth), y up.
 width : F32
-width = 1.2
+width = 1.2 * scale
 
 height : F32
-height = 1.0
+height = 1.0 * scale
 
 depth : F32
-depth = 0.6
+depth = 0.6 * scale
 
 step_dt : F32
 step_dt = 0.016666668
 
-# The block of the dam: 8 by 12 by 11 particles at the left wall.
+# The block of the dam: 13 by 19 by 18 particles at the left wall.
 dam : Sph.Block
-dam = { x: 0.03, y: 0.03, z: 0.05, nx: 8, ny: 12, nz: 11, vx: 0, vy: 0, vz: 0, jitter: 0.02, seed: 1 }
+dam = { x: 0.03, y: 0.03, z: 0.05, nx: 13, ny: 19, nz: 18, vx: 0, vy: 0, vz: 0, jitter: 0.02, seed: 1 }
 
 count : U32
-count = 1056
+count = 4446
 
 config : Sph.Config
 config = { ..Sph.config(count), bounds: { width, height, depth }, colliders: 1 }
 
 ball_radius : F32
-ball_radius = 0.13
+ball_radius = 0.13 * scale
 
 particle_look : Solid.Look
 particle_look = { mesh: Sphere, colour: 0xFFFF_9020, sx: 0.026, sy: 0.026, sz: 0.026 }
@@ -74,7 +79,7 @@ Prop := { x : F32, y : F32, z : F32, vx : F32, look : Solid.Look }.{
 	move : Prop -> Prop
 	move = |p| {
 		x = p.x + p.vx * step_dt
-		vx = if (x < 0.2 or x > width - 0.2) 0 - p.vx else p.vx
+		vx = if (x < 0.2 * scale or x > width - 0.2 * scale) 0 - p.vx else p.vx
 		{ ..p, x, vx }
 	}
 }
@@ -88,25 +93,27 @@ tank = |{}| {
 	hw = width / 2
 	hd = depth / 2
 	rim = 0xFF70_7070
+	post = 0.35 * scale
+	thin = 0.008 * scale
 	Store.with_capacity3(8)
-		.spawn3(part(hw, -0.02, hd, hw, 0.02, hd, 0xFF50_6070)).0
-		.spawn3(part(0, 0.35, 0, 0.008, 0.35, 0.008, rim)).0
-		.spawn3(part(width, 0.35, 0, 0.008, 0.35, 0.008, rim)).0
-		.spawn3(part(0, 0.35, depth, 0.008, 0.35, 0.008, rim)).0
-		.spawn3(part(width, 0.35, depth, 0.008, 0.35, 0.008, rim)).0
-		.spawn3(part(hw, 0.7, 0, hw, 0.008, 0.008, rim)).0
+		.spawn3(part(hw, -0.02 * scale, hd, hw, 0.02 * scale, hd, 0xFF50_6070)).0
+		.spawn3(part(0, post, 0, thin, post, thin, rim)).0
+		.spawn3(part(width, post, 0, thin, post, thin, rim)).0
+		.spawn3(part(0, post, depth, thin, post, thin, rim)).0
+		.spawn3(part(width, post, depth, thin, post, thin, rim)).0
+		.spawn3(part(hw, 0.7 * scale, 0, hw, thin, thin, rim)).0
 }
 
 balls : {} -> Store(Prop)
 balls = |{}|
-	Store.with_capacity3(1).spawn3({ x: 0.9, y: 0.12, z: 0.3, vx: -0.4, look: { mesh: Sphere, colour: 0xFF30_30E0, sx: ball_radius, sy: ball_radius, sz: ball_radius } }).0
+	Store.with_capacity3(1).spawn3({ x: 0.9 * scale, y: 0.12 * scale, z: 0.3 * scale, vx: -0.4 * scale, look: { mesh: Sphere, colour: 0xFF30_30E0, sx: ball_radius, sy: ball_radius, sz: ball_radius } }).0
 
 # The limits of the two batches and one record for the particle stream.
 limits : List(U32)
 limits = [8, 1, 1]
 
 camera : Camera.Camera
-camera = Camera.look_at({ x: 0.6, y: 0.95, z: 2.1 }, { x: 0.6, y: 0.25, z: 0.3 })
+camera = Camera.look_at({ x: 0.6 * scale, y: 0.95 * scale, z: 2.1 * scale }, { x: 0.6 * scale, y: 0.25 * scale, z: 0.3 * scale })
 
 Fluid : Sph(GpuDevice.Buffer, Encoder.Pipeline)
 
