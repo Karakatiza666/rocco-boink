@@ -1,3 +1,3 @@
-# The roc-boink commit that the examples and CI build against (scripts/fetch-roc-boink.sh).
+# The roc-boink commit that the examples and CI build against (scripts/fetch-roc-boink.sh): the 0.0.9 tag.
 repo=https://github.com/Karakatiza666/roc-boink
-commit=e366133535754ef0ed7c4e5a5764f4cf6f71a9bc
+commit=c35c3d0cdcabccfdc6713494f90c11de166e1456
