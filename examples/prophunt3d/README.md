@@ -86,5 +86,6 @@ lock) and `nogpu` (no WebGPU; the look by a drag with the secondary button).
 | Effects world | it steps with mirrors, on the GPU (on the CPU in `nogpu`) |
 | Draws (WebGPU) | 9 indexed draws in each drawing turn, 10 in third person; none in `nogpu` |
 | Allocations | every turn allocates at most 2 times, also a turn of more steps; in `server`, a snapshot turn once more |
-| Command list | it stays in its place |
+| Warm-up | 240 steps, and with WebGPU until the effects world runs on the GPU and the curtains are loaded (its load task can end later; its first turn fills it, about 75 allocations once) |
+| Command list | it stays in its place (the example gives it 64 KB at the start of the worlds) |
 | Page errors | none |

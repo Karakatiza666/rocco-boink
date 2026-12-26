@@ -78,10 +78,11 @@ function probe() {
       }
       // `moved`: the command list moved in this turn (frame counter 26).
       const m = x.stat_all(26);
-      const t = { allocs: x.stat_allocs?.() ?? -1, draws: 0, posts: 0, dispatches: 0, moved: m - p.moved };
+      const t = { allocs: x.stat_allocs?.() ?? -1, draws: 0, posts: 0, dispatches: 0, moved: m - p.moved, bytes: 0 };
       p.moved = m;
       if (out) {
         const [at, len] = new Uint32Array(x.memory.buffer, out, 2);
+        t.bytes = len;
         if (len) p.places.add(at);
         const w = new DataView(x.memory.buffer, at, len);
         for (let i = 4; i + 4 <= len; ) {
@@ -252,6 +253,7 @@ console.log(`${n} turns in ${secs.toFixed(1)} s: ${drawing.length} with draws; d
 console.log(`allocations per turn ${JSON.stringify(counts(c.list.map((t) => t.allocs)).slice(0, 12))}, mean ${(c.list.reduce((s, t) => s + t.allocs, 0) / n).toFixed(2)}, turns with at most 2: ${two} of ${n}`);
 const odd = c.list.map((t, i) => ({ i, ...t })).filter((t) => t.allocs > 2);
 console.log(`turns with more than 2 allocations (turn: allocs/posts/draws): ${odd.slice(0, 16).map((t) => `${t.i}:${t.allocs}/${t.posts}/${t.draws}`).join(' ')}`);
+console.log(`command list bytes: peak ${Math.max(0, ...c.list.map((t) => t.bytes))} of ${n} turns`);
 console.log(`counters ${JSON.stringify(stats)}, list places ${c.places.length}, workers ${workers}, turns of more steps ${multi}`);
 console.log(`RESULT ${JSON.stringify({ run: RUN, turns: n, steps: delta('steps'), allocs: counts(c.list.map((t) => t.allocs)).slice(0, 6), two, multi, drawing: drawing.length, moved: c.list.filter((t) => t.moved > 0).length, holds: delta('holds'), lost: after.lost, errors: errors.length, shots: delta('shots'), found: delta('found'), wrong: delta('wrong'), looks: delta('looks'), contacts: after.contacts, locked, compared: delta('compared'), different: after.different, netholds: delta('netholds'), serverfound: delta('serverfound'), snapshots: delta('snapshots'), corrections: delta('corrections'), errmm: after.errmm, hidererrmm: after.hidererrmm, lateinputs: after.lateinputs, fxgpu: after.fxgpu, fxsteps: delta('fxsteps'), mirrors: after.mirrors, bursts: delta('bursts'), sparks: delta('sparks'), curtains: after.curtains })}`);
 

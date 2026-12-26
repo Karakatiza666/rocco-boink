@@ -254,6 +254,12 @@ debris_count = 40
 burst_size : U64
 burst_size = 8
 
+# The words that the command list holds from the start: 64 KB. A turn of more steps with a
+# burst of debris writes more bytes than any turn before it (36 KB at the peak of a local run); with
+# no room it moves the list.
+list_words : U64
+list_words = 16384
+
 # The gameplay world: every pose and velocity in each result, 32 views for the shots, the hash
 # of every step (for the lockstep compare).
 base : Phys.Config
@@ -443,7 +449,20 @@ arm = |w| {
 	(a, _) = Hunt3.arena(start_of(ca, Port.new(ports.a)))
 	(b, _) = Hunt3.arena(start_of(cb, Port.new(ports.b)))
 	game1 = { ..g, book_a: prefill(g.book_a, 1), book_b: prefill(g.book_b, 1) }
-	{ phys: { ports, armed: True, a, b, fx, mirror, filled, serving, debris, list }, game: game1, stats, things: t, me: m, marks: k, room, bits, drape, near }
+	{ phys: { ports, armed: True, a, b, fx, mirror, filled, serving, debris, list: roomy(list, list_words) }, game: game1, stats, things: t, me: m, marks: k, room, bits, drape, near }
+}
+
+# An empty list with room for `words` words and more (`reset` keeps the capacity). It grows the
+# list of the running program, so the wasm holds no block of zeros.
+roomy : Encoder, U64 -> Encoder
+roomy = |list, words| {
+	var $out = list
+	var $i = 0.U64
+	while $i < words {
+		$out = $out.u32(0)
+		$i = $i + 1
+	}
+	$out.reset()
 }
 
 # The pads of steps 1 to `input_delay` (no one could send them).
