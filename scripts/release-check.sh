@@ -2,7 +2,8 @@
 # Check a release folder of scripts/release.sh as an app sees it: an empty home and Roc cache,
 # filled from a local server, then `roc check` of a package that names every release URL and
 # imports every exposed module of every package. No platform and no host build is needed.
-# Before that: each bundle holds, at its root, the package.toml of its folder (byte for byte),
+# Before that: each bundle holds, at its root, the package.toml and the README.md of its folder
+# (byte for byte),
 # each dependency in its header is a URL of this release, and scripts/package-toml.py passes.
 # Needs zstd.
 #
@@ -28,8 +29,10 @@ while read -r name url; do
   members=$(tar --zstd -tf "$file") || die "cannot list $file"
   grep -qx 'package.toml' <<<"$members" || die "$name: the bundle has no package.toml at its root"
   tar --zstd -xOf "$file" package.toml | cmp -s - "packages/$name/package.toml" || die "$name: package.toml of the bundle is not packages/$name/package.toml"
+  grep -qx 'README.md' <<<"$members" || die "$name: the bundle has no README.md at its root"
+  tar --zstd -xOf "$file" README.md | cmp -s - "packages/$name/README.md" || die "$name: README.md of the bundle is not packages/$name/README.md"
 done <"$dist/urls.txt"
-echo "ok   every bundle holds the package.toml of its folder"
+echo "ok   every bundle holds the package.toml and the README.md of its folder"
 python3 -I scripts/release-order.py headers "$dist" || die "a bundle header names a dependency that is not in the release"
 
 mkdir -p .tmp/release
